@@ -205,6 +205,14 @@ class BegetScriptTests(unittest.TestCase):
         self.assertIn("git ls-remote origin refs/heads/main", workflow)
         self.assertIn("DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
 
+    def test_workflow_preserves_and_validates_hidden_manifest(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("include-hidden-files: true", workflow)
+        self.assertIn("path: out/", workflow)
+        self.assertIn("test -f out/.wellcar-manifest.sha256", workflow)
+        self.assertIn("sha256sum -c .wellcar-manifest.sha256", workflow)
+        self.assertIn("! -name '.wellcar-manifest.sha256'", workflow)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
