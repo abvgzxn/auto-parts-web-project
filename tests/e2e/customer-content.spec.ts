@@ -43,7 +43,10 @@ import { heroSlides } from "../../src/lib/hero-slides";
       await carousel.locator(".hero-indicators button").nth(index).click();
       const photo = carousel.locator(".hero-product");
       const expected = width >= 768 ? imageSrc : mobileImageSrc;
-      await expect.poll(() => photo.evaluate(el => new URL((el as HTMLImageElement).currentSrc, location.href).searchParams.get("url"))).toBe(expected);
+       await expect.poll(() => photo.evaluate(el => {
+         const parsed = new URL((el as HTMLImageElement).currentSrc, location.href);
+         return parsed.searchParams.get("url") ?? parsed.pathname;
+       })).toBe(expected);
       await expect.poll(() => photo.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
       await expect(photo).toHaveCSS("object-fit", "contain");
       if (width < 768) {

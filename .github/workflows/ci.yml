@@ -1,4 +1,4 @@
-name: Wellcar CI
+name: Wellcar CI/CD
 
 on:
   push:
@@ -8,24 +8,25 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   checks:
-    name: Lint, Build and E2E
+    name: Lint, build and E2E
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
+          node-version: "22"
           cache: npm
 
       - name: Install dependencies
@@ -35,74 +36,148 @@ jobs:
         run: npm run lint
 
       - name: TypeScript
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
-      - name: Check deploy script syntax
-        run: bash -n scripts/server/deploy.sh
+      - name: Validate Beget scripts
+        run: bash -n scripts/beget/deploy.sh scripts/beget/rollback.sh scripts/beget/remote-release.sh
 
-      - name: Test deploy script
-        run: python3 scripts/server/test_deploy.py
+      - name: Test Beget deploy and rollback paths
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/beget/test_scripts.py
 
-      - name: Production build
+      - name: Static export build
         run: npm run build
+
+      - name: Validate static export
+        run: test -f out/index.html && test -f out/robots.txt && test -f out/sitemap.xml
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright E2E
+      - name: Playwright E2E against static export
         run: npm run test:e2e
+
+      - name: Create static artifact manifest
+        run: |
+          (cd out && find . -type f ! -name .wellcar-manifest.sha256 -print | sort | while IFS= read -r file; do sha256sum "$file"; done) > out/.wellcar-manifest.sha256
+          (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
+
+      - name: Upload verified static build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wellcar-static-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ github.sha }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 7
 
   deploy:
-    name: Deploy to Wellcar VPS
+    name: Deploy static export to Beget
     needs: checks
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: production
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     concurrency:
       group: wellcar-production
       cancel-in-progress: false
 
     steps:
-      - name: Configure SSH
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Download verified static build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wellcar-static-${{ github.sha }}
+          path: out
+
+      - name: Setup Node.js for smoke tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install smoke-test dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium for smoke tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Configure deploy SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.WELLCAR_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.WELLCAR_KNOWN_HOSTS }}
+          BEGET_SSH_KEY: ${{ secrets.BEGET_SSH_KEY }}
+          BEGET_KNOWN_HOSTS: ${{ secrets.BEGET_KNOWN_HOSTS }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          test -n "$BEGET_SSH_KEY"
+          test -n "$BEGET_KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$BEGET_SSH_KEY" > ~/.ssh/wellcar-beget
+          chmod 600 ~/.ssh/wellcar-beget
+          printf '%s\n' "$BEGET_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Deploy verified commit
+      - name: Validate deployment configuration
         env:
-          DEPLOY_HOST: ${{ secrets.WELLCAR_HOST }}
-          DEPLOY_USER: ${{ secrets.WELLCAR_USER }}
-          DEPLOY_SHA: ${{ github.sha }}
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+          BEGET_USER: ${{ vars.BEGET_USER }}
+          BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
         run: |
-          ssh -T \
-            -i ~/.ssh/id_ed25519 \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "deploy $DEPLOY_SHA"
+          test -n "$BEGET_HOST"
+          test -n "$BEGET_USER"
+          test -n "$BEGET_WEB_ROOT"
+          test -d out
 
-      - name: Verify production website
+      - name: Verify commit is current main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl --fail --silent --show-error \
-            --retry 5 \
-            --retry-delay 3 \
-            --max-time 15 \
-            https://well-car.ru/ > /dev/null
+          current_main_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test -n "$current_main_sha"
+          test "$current_main_sha" = "$GITHUB_SHA"
+
+      - name: Publish verified artifact
+        env:
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+          BEGET_USER: ${{ vars.BEGET_USER }}
+          BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
+          SSH_KEY: ~/.ssh/wellcar-beget
+          DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          bash scripts/beget/deploy.sh out
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "backup_id=$DEPLOY_ID" >> "$GITHUB_OUTPUT"
+        id: publish
+
+      - name: Production smoke tests
+        id: smoke
+        env:
+          SMOKE_BASE_URL: https://well-car.ru
+        run: npm run test:smoke
+
+      - name: Automatic rollback after smoke failure
+        id: auto_rollback
+        if: ${{ always() && steps.publish.outputs.published == 'true' && steps.smoke.outcome == 'failure' }}
+        env:
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+          BEGET_USER: ${{ vars.BEGET_USER }}
+          BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
+          SSH_KEY: ~/.ssh/wellcar-beget
+          BACKUP_ID: ${{ steps.publish.outputs.backup_id }}
+          EXPECTED_ACTIVE_ID: ${{ steps.publish.outputs.backup_id }}
+          EXPECTED_ACTIVE_SHA: ${{ github.sha }}
+        run: bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA"
+
+      - name: Smoke tests after automatic rollback
+        if: ${{ always() && steps.auto_rollback.outcome == 'success' }}
+        env:
+          SMOKE_BASE_URL: https://well-car.ru
+        run: npm run test:smoke

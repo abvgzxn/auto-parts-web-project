@@ -13,10 +13,6 @@ function HeroSlideImage({ slide, first }: { slide: HeroSlide; first: boolean }) 
     loading: first ? "eager" as const : "lazy" as const,
     fetchPriority: first ? "high" as const : "auto" as const,
   };
-  const { props: desktop } = getImageProps({
-    ...common, src: slide.imageSrc, width: 1387, height: 1134,
-    sizes: "(min-width: 1280px) 810px, (min-width: 1024px) calc((100vw - 66px) * 2 / 3), calc(100vw - 290px)",
-  });
   const { props: mobile } = getImageProps({
     ...common, quality: 75, src: slide.mobileImageSrc,
     width: slide.mobileImageWidth, height: slide.mobileImageHeight,
@@ -24,8 +20,8 @@ function HeroSlideImage({ slide, first }: { slide: HeroSlide; first: boolean }) 
   });
   return (
     <picture>
-      <source media="(min-width: 768px)" srcSet={desktop.srcSet} sizes={desktop.sizes} width={1387} height={1134} />
-      {/* getImageProps supplies the responsive Next.js image URLs. */}
+      {/* Static export serves the desktop asset directly; no server image loader is available. */}
+      <source media="(min-width: 768px)" srcSet={slide.imageSrc} width={1387} height={1134} />
       <img {...mobile} alt={slide.imageAlt} className="hero-product" />
     </picture>
   );
