@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Keep the supplied banner lettering sharp through the image optimizer.
-  images: { qualities: [75, 90] },
+  output: "export",
+  trailingSlash: true,
+  // Static hosting cannot serve Next.js's server-side image optimizer.
+  images: { qualities: [75, 90], unoptimized: true },
   turbopack: {
     rules: {
       "*.css": {

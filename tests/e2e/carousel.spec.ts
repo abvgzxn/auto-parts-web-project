@@ -1,6 +1,11 @@
 
 import { expect, test } from "@playwright/test";
 
+const imagePath = (url: string) => {
+  const parsed = new URL(url, "http://127.0.0.1:3000");
+  return parsed.searchParams.get("url") ?? parsed.pathname;
+};
+
 test("карусель циклически переключает слайды", async ({ page }) => {
   await page.goto("/");
 
@@ -212,7 +217,10 @@ test("Hero: размеры, клавиатура и стабильная выс�
       await expect(photo).toHaveAccessibleName(/.+/);
       await expect.poll(() => photo.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
       expect(await photo.evaluate(el => getComputedStyle(el).objectFit)).toBe("contain");
-      await expect.poll(() => photo.evaluate(el => decodeURIComponent((el as HTMLImageElement).currentSrc))).toContain(`${sources[index]}-${width >= 768 ? "banner" : "mobile"}${(width < 768 && index === 0) || (width >= 768 && index === 3) ? "-v2" : ""}.webp`);
+       await expect.poll(() => photo.evaluate(el => {
+         const parsed = new URL((el as HTMLImageElement).currentSrc, location.href);
+         return parsed.searchParams.get("url") ?? parsed.pathname;
+       })).toContain(`${sources[index]}-${width >= 768 ? "banner" : "mobile"}${(width < 768 && index === 0) || (width >= 768 && index === 3) ? "-v2" : ""}.webp`);
       const visual = carousel.locator('.hero-slide[data-active="true"] .hero-visual');
       const visualBox = await visual.boundingBox();
       const copyBox = await carousel.locator('.hero-slide[data-active="true"] .hero-details').boundingBox();
@@ -354,7 +362,10 @@ test("art direction: загружается только подходящий п
     const photo = page.locator(".hero-product");
     await expect.poll(() => photo.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0)).toBe(true);
     const composition = width >= 768 ? "banner" : "mobile-v2";
-    await expect.poll(() => photo.evaluate(el => decodeURIComponent((el as HTMLImageElement).currentSrc))).toContain(`batteries-${composition}.webp`);
+     await expect.poll(() => photo.evaluate(el => {
+       const parsed = new URL((el as HTMLImageElement).currentSrc, location.href);
+       return parsed.searchParams.get("url") ?? parsed.pathname;
+     })).toContain(`batteries-${composition}.webp`);
     expect(requested.length).toBeGreaterThan(0);
     expect(requested, `width=${width}`).toEqual(expect.arrayContaining([expect.stringContaining(`batteries-${composition}.webp`)]));
     expect(requested.filter(url => !url.includes(`batteries-${composition}.webp`)), `width=${width}`).toEqual([]);
@@ -538,7 +549,7 @@ test("утверждённые баннеры: currentSrc всех слайдо�
       await page.locator(".hero-indicators button").nth(index).click();
       const photo = page.locator(".hero-product");
       await photo.evaluate(el => (el as HTMLImageElement).decode());
-      const selected = await photo.evaluate(el => new URL((el as HTMLImageElement).currentSrc).searchParams.get("url"));
+       const selected = imagePath(await photo.evaluate(el => (el as HTMLImageElement).currentSrc));
       expect(selected).toBe(`/images/hero/${(width < 768 ? mobile : desktop)[index]}`);
       await expect(photo).toHaveCSS("object-fit", "contain");
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
