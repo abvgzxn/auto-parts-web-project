@@ -135,6 +135,17 @@ jobs:
           printf '%s\n' "$BEGET_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Validate deploy SSH configuration
+        env:
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+        run: |
+          test -f ~/.ssh/wellcar-beget
+          test -r ~/.ssh/wellcar-beget
+          ssh-keygen -y -f ~/.ssh/wellcar-beget >/dev/null
+          test -f ~/.ssh/known_hosts
+          test -r ~/.ssh/known_hosts
+          test -n "$(ssh-keygen -F "$BEGET_HOST" -f ~/.ssh/known_hosts 2>/dev/null)"
+
       - name: Validate deployment configuration
         env:
           BEGET_HOST: ${{ vars.BEGET_HOST }}
@@ -159,7 +170,6 @@ jobs:
           BEGET_HOST: ${{ vars.BEGET_HOST }}
           BEGET_USER: ${{ vars.BEGET_USER }}
           BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
-          SSH_KEY: ~/.ssh/wellcar-beget
           DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
@@ -181,7 +191,6 @@ jobs:
           BEGET_HOST: ${{ vars.BEGET_HOST }}
           BEGET_USER: ${{ vars.BEGET_USER }}
           BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
-          SSH_KEY: ~/.ssh/wellcar-beget
           BACKUP_ID: ${{ steps.publish.outputs.backup_id }}
           EXPECTED_ACTIVE_ID: ${{ steps.publish.outputs.backup_id }}
           EXPECTED_ACTIVE_SHA: ${{ github.sha }}
