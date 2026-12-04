@@ -19,7 +19,7 @@ The project has two goals:
 1. Build a real, production-quality website for an auto-parts business.
 2. Teach the developer modern frontend and full-stack development through practical work.
 
-The initial version will be a business website.
+The initial version is a business website.
 
 In the future, the project may evolve into an online store with approximately 5,000 products and integration with 1C for product data, prices, and inventory.
 
@@ -54,6 +54,12 @@ The project is expected to use:
 - ESLint
 - Tailwind CSS
 - Git / GitHub
+
+The current production architecture is a Next.js Static Export hosted on Beget
+Blog. GitHub Actions builds and verifies `out/`, creates a SHA-256 manifest, and
+publishes the verified artifact through `scripts/beget/deploy.sh`. The active
+rollback path is `scripts/beget/rollback.sh`; the legacy VPS deployment path is
+not part of the project.
 
 Additional technologies should be introduced only when there is a clear reason.
 
@@ -111,6 +117,10 @@ After changes, when applicable, run relevant checks such as:
 - TypeScript checks
 - tests
 - build
+
+For deployment or operations work, read `docs/beget-deployment.md` and
+`scripts/beget/README.md` first. Do not introduce Node.js runtime, systemd,
+Caddy, or VPS deployment configuration for the current production host.
 
 Do not claim that something works unless it has been verified or clearly state that it has not been verified.
 

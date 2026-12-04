@@ -106,10 +106,54 @@ bash scripts/beget/rollback.sh BACKUP_ID
 настроек организации. До подтверждения владельцем первый запуск можно
 разрешить только после read-only preflight и проверки backup/rollback на Beget.
 
-## Устаревшее, пока не удалять
+## Результат миграции и очистка legacy
 
-- `scripts/server/deploy.sh`, `scripts/server/test_deploy.py`, `scripts/server/README.md` — старый VPS-путь с Git, Node.js, systemd и `current` symlink.
-- Старые серверные компоненты: unit `wellcar`, `/var/www/wellcar-deploy`, root-owned wrapper, alias `github-wellcar`, серверный deploy key и sudo rule для restart.
-- Старые GitHub Secrets `WELLCAR_SSH_KEY`, `WELLCAR_KNOWN_HOSTS`, `WELLCAR_HOST`, `WELLCAR_USER`.
+Beget Blog полностью заменил прежнюю VPS-инфраструктуру. В репозитории больше
+нет VPS deploy-скриптов, Caddy/systemd-конфигураций или production-команд для
+`/var/www`, `current` symlink и `next start`. Действующий путь — только
+`scripts/beget/` и workflow `.github/workflows/ci.yml`.
 
-Удалять их можно только после подтверждения, что старый VPS больше не нужен.
+При миграции были зафиксированы следующие обязательные настройки:
+
+- `BEGET_HOST`, `BEGET_USER` и `BEGET_WEB_ROOT` — GitHub **Repository Variables**,
+  не Secrets.
+- `BEGET_WEB_ROOT` не содержит завершающий `/`.
+- `.wellcar-manifest.sha256` — скрытый файл, поэтому artifact upload требует
+  `include-hidden-files: true`.
+- `SSH_KEY` нельзя задавать как `~/.ssh/wellcar-beget` через environment:
+  Bash не раскрывает тильду внутри значения переменной. Нужно удалить override и
+  использовать default `$HOME/.ssh/wellcar-beget` в deploy/rollback scripts.
+
+Последний подтверждённый production deploy: `run-47403927478-1`. Резервные
+копии и staged releases хранятся на Beget в `$HOME/.wellcar`; эту директорию и
+резервные копии нельзя удалять во время очистки репозитория.
+
+## Диагностика
+
+- `SSH key file not found`: проверьте, что `SSH_KEY` не содержит нераскрытую
+  тильду; в CI путь должен браться из `$HOME`.
+- `Invalid static artifact` или manifest mismatch: проверьте, что build создал
+  `out/.wellcar-manifest.sha256`, а upload/download artifact сохраняет hidden
+  files.
+- `known_hosts` или host key error: проверьте `BEGET_KNOWN_HOSTS` и совпадение
+  записи с `BEGET_HOST`; не используйте `ssh-keyscan` и не отключайте
+  `StrictHostKeyChecking`.
+- `Invalid BEGET_WEB_ROOT`: используйте точный абсолютный путь Beget без
+  завершающего `/`, например `/home/c/cyntaxl9/well-car.ru/public_html`.
+- `active release changed; refusing rollback`: между deploy и rollback уже
+  появился новый релиз. Не обходите защиту; сначала проверьте active state.
+- `backup not found`: остановите повторные операции и проверьте
+  `$HOME/.wellcar/backups/<BACKUP_ID>` read-only способом.
+
+## Secrets для ручного удаления
+
+После подтверждения владельцем, что старый VPS и его доступы больше не нужны,
+удалите вручную устаревшие GitHub Secrets:
+
+- `WELLCAR_SSH_KEY`
+- `WELLCAR_KNOWN_HOSTS`
+- `WELLCAR_HOST`
+- `WELLCAR_USER`
+
+Не удаляйте действующие `BEGET_SSH_KEY` и `BEGET_KNOWN_HOSTS`. Секреты и
+Variables не изменяются этим репозиторием автоматически.
