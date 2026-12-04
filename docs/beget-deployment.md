@@ -19,6 +19,8 @@ artifact с SHA коммита. Job `deploy` скачивает этот artifac
 
 Repository Variables: `BEGET_HOST=cyntaxl9.beget.tech`,
 `BEGET_USER=cyntaxl9`, `BEGET_WEB_ROOT=/home/c/cyntaxl9/well-car.ru/public_html`.
+`BEGET_WEB_ROOT` должен указывать именно на этот каталог и не должен иметь
+завершающий `/`.
 
 Repository Secrets:
 
