@@ -30,6 +30,9 @@ class BegetScriptTests(unittest.TestCase):
         shutil.rmtree(self.home, ignore_errors=True)
         if self.owns_web_root:
             shutil.rmtree(self.web_root.parent, ignore_errors=True)
+        integration_web_root = getattr(self, "integration_web_root", None)
+        if integration_web_root is not None:
+            shutil.rmtree(integration_web_root.parent.parent, ignore_errors=True)
 
     def run_remote(self, action, release_id="", commit_sha="a" * 40, env=None):
         args = [str(REMOTE), str(self.web_root), str(self.home / ".wellcar"), action]
@@ -212,6 +215,129 @@ class BegetScriptTests(unittest.TestCase):
         self.assertIn("test -f out/.wellcar-manifest.sha256", workflow)
         self.assertIn("sha256sum -c .wellcar-manifest.sha256", workflow)
         self.assertIn("! -name '.wellcar-manifest.sha256'", workflow)
+
+    def test_workflow_uses_default_ssh_key_and_validates_host_configuration(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertNotIn("SSH_KEY: ~/.ssh/wellcar-beget", workflow)
+        self.assertIn("test -f ~/.ssh/wellcar-beget", workflow)
+        self.assertIn("ssh-keygen -y -f ~/.ssh/wellcar-beget >/dev/null", workflow)
+        self.assertIn("test -f ~/.ssh/known_hosts", workflow)
+        self.assertIn('ssh-keygen -F "$BEGET_HOST" -f ~/.ssh/known_hosts', workflow)
+
+    def test_workflow_environment_matches_deploy_and_rollback_contract(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn('bash scripts/beget/deploy.sh out', workflow)
+        self.assertIn('bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA"', workflow)
+        self.assertIn('DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}', workflow)
+        self.assertIn('COMMIT_SHA: ${{ github.sha }}', workflow)
+        self.assertIn('BACKUP_ID: ${{ steps.publish.outputs.backup_id }}', workflow)
+        self.assertIn('EXPECTED_ACTIVE_ID: ${{ steps.publish.outputs.backup_id }}', workflow)
+        self.assertIn('EXPECTED_ACTIVE_SHA: ${{ github.sha }}', workflow)
+
+    def test_github_actions_environment_deploy_and_rollback_integration(self):
+        key_path = self.home / ".ssh/wellcar-beget"
+        key_path.parent.mkdir(mode=0o700)
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        remote_base = Path("/home") / Path.home().name / f"wellcar-ci-test-{os.getpid()}"
+        self.integration_web_root = remote_base / "well-car.ru" / "public_html"
+        self.integration_web_root.mkdir(parents=True)
+        artifact = self.home / "out"
+        artifact.mkdir()
+        (self.integration_web_root / "index.html").write_text("old")
+        (artifact / "index.html").write_text("new")
+        (artifact / "robots.txt").write_text("User-agent: *")
+        manifest = []
+        for path in sorted(artifact.iterdir()):
+            manifest.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  ./{path.name}")
+        (artifact / ".wellcar-manifest.sha256").write_text("\n".join(manifest) + "\n")
+
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        log = self.home / "mock-ssh.log"
+        real_rsync = shutil.which("rsync")
+        self.assertIsNotNone(real_rsync)
+        (bin_dir / "ssh").write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            set -Eeuo pipefail
+            printf 'ssh' >> {str(log)!r}
+            printf ' %q' "$@" >> {str(log)!r}
+            printf '\\n' >> {str(log)!r}
+            args=("$@")
+            for index in "${{!args[@]}}"; do
+              if [[ "${{args[index]}}" == bash ]]; then
+                remote_home="${{args[index+4]%/.wellcar}}"
+                HOME="$remote_home" exec "${{args[index]}}" "${{args[@]:index+1}}"
+              fi
+            done
+            exit 2
+        """))
+        (bin_dir / "rsync").write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            set -Eeuo pipefail
+            args=("$@")
+            destination_index=$((${{#args[@]}} - 1))
+            destination="${{args[destination_index]}}"
+            args[destination_index]="${{destination#*:}}"
+            printf 'rsync' >> {str(log)!r}
+            printf ' %q' "${{args[@]}}" >> {str(log)!r}
+            printf '\\n' >> {str(log)!r}
+            exec {real_rsync!r} "${{args[@]}}"
+        """))
+        (bin_dir / "ssh").chmod(0o755)
+        (bin_dir / "rsync").chmod(0o755)
+
+        env = dict(self.script_env, PATH=f"{bin_dir}:{os.environ['PATH']}")
+        env.pop("SSH_KEY", None)
+        env.update(
+            BEGET_HOST="beget.example",
+            BEGET_USER=self.integration_web_root.parts[2],
+            BEGET_WEB_ROOT=str(self.integration_web_root),
+            DEPLOY_ID="run-123-1",
+            COMMIT_SHA="c" * 40,
+        )
+        tilde_env = dict(env, SSH_KEY="~/.ssh/wellcar-beget")
+        tilde_result = subprocess.run(
+            ["bash", str(DEPLOY), str(artifact)],
+            env=tilde_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(tilde_result.returncode, 0)
+        self.assertIn("SSH key file not found", tilde_result.stderr)
+
+        deploy = subprocess.run(
+            ["bash", str(DEPLOY), str(artifact)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(deploy.returncode, 0, deploy.stdout + deploy.stderr)
+        self.assertEqual((self.integration_web_root / "index.html").read_text(), "new")
+
+        rollback_env = dict(env)
+        rollback_env.pop("DEPLOY_ID", None)
+        rollback_env.pop("COMMIT_SHA", None)
+        rollback = subprocess.run(
+            ["bash", str(ROLLBACK), "run-123-1", "run-123-1", "c" * 40],
+            env=rollback_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(rollback.returncode, 0, rollback.stdout + rollback.stderr)
+        self.assertEqual((self.integration_web_root / "index.html").read_text(), "old")
+        log_text = log.read_text()
+        self.assertIn(str(key_path), log_text)
+        self.assertNotIn("~/.ssh/wellcar-beget", log_text)
+        self.assertIn("beget.example", log_text)
+        self.assertIn(str(remote_base / ".wellcar"), log_text)
+        self.assertIn("run-123-1", log_text)
+        self.assertIn("c" * 40, log_text)
 
 
 if __name__ == "__main__":
