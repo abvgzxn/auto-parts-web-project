@@ -16,13 +16,16 @@
 /playwright-report/
 /smoke-report/
 /playwright/.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # next.js
 /.next/
 /out/
 
 # production
-/build
+/build/
 
 # misc
 .DS_Store

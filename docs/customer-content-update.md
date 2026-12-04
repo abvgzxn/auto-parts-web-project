@@ -71,4 +71,4 @@ Next.js сообщает о внешнем package-lock.json и при прок�
 - `tests/e2e/customer-content.spec.ts`
 - `docs/customer-content-update.md`
 
-Дополнительно добавлены 23 PNG для визуального ревью в `reviews/customer-content-update/`. Существующие artifacts/reviews и скрипты не удалялись. Коммиты, push, PR, изменения деплоя и подключения к VPS не выполнялись. Открытых вопросов по контенту нет; ограничение стандартного Turbopack build описано выше.
+Дополнительно добавлены 23 PNG для визуального ревью в `reviews/customer-content-update/`. Существующие artifacts/reviews и скрипты не удалялись. Коммиты, push, PR и изменения production-деплоя не выполнялись. Открытых вопросов по контенту нет; ограничение стандартного Turbopack build описано выше.

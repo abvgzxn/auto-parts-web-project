@@ -9,6 +9,17 @@
 - TypeScript, Tailwind CSS v4, ESLint.
 - Arimo через `next/font/google`, изображения через `next/image`.
 
+## Текущая архитектура
+
+Проект собирается в Next.js Static Export. Production на виртуальном хостинге
+Beget Blog обслуживает готовый каталог `out/` как статические файлы; Node.js,
+`next start`, systemd и отдельный сервер приложений в production не нужны.
+
+GitHub Actions выполняет lint, TypeScript, build, E2E и проверку SHA-256 manifest.
+Только проверенный artifact из успешного запуска для `main` может быть опубликован
+на Beget. Деплой использует `scripts/beget/deploy.sh`, а ручной и автоматический
+rollback — `scripts/beget/rollback.sh`.
+
 Основная страница находится в `src/app/page.tsx`, компоненты — в
 `src/components`, контакты магазина — в `src/lib/site-config.ts`.
 Требования к работе и дизайну описаны в `AGENTS.md` и `docs/design.md`.
@@ -48,6 +59,12 @@ Node.js и `next start`. Изображения отдаются как обыч
 откату находится в `docs/beget-deployment.md`. CI сохраняет проверенный `out/`
 как artifact; только успешный job для `main` может его опубликовать.
 
+Smoke-тесты production запускаются только с явно заданным `SMOKE_BASE_URL`:
+
+```bash
+SMOKE_BASE_URL=https://well-car.ru npm run test:smoke
+```
+
 ## Перед публикацией
 
 1. Выполните lint, проверку TypeScript и production-сборку.
@@ -57,8 +74,8 @@ Node.js и `next start`. Изображения отдаются как обыч
    и переходы по якорям.
 4. Проверьте оба телефона, email, диалог MAX, карту и актуальность режима работы.
 5. Проверьте HTTPS на well-car.ru и постоянное перенаправление с HTTP.
-    Междоменные 301-редиректы пока проверяются отдельно с поддержкой Beget.
-   При настройке DNS сохраните почтовые записи.
+   Междоменные 301-редиректы и почтовые DNS-записи не изменяйте без отдельной
+   задачи владельца домена.
 6. Проверьте загрузку изображений, включая Hero WebP как статические файлы,
    favicon, `/robots.txt`, `/sitemap.xml`, canonical, социальное превью и JSON-LD.
 7. Проверьте зависимости командой `npm audit` без автоматического исправления.
