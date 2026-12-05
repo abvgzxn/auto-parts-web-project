@@ -1,4 +1,5 @@
 import type { Category } from "@/types/category";
+import Link from "next/link";
 
 type AssortmentCardProps = {
   category: Category;
@@ -16,6 +17,15 @@ export default function AssortmentCard({
       <p className="mt-3 leading-6 text-muted">
         {category.description}
       </p>
+      {category.links && category.links.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+          {category.links.map((link) => (
+            <Link key={link.href} href={link.href} className="inline-flex min-h-11 items-center font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2">
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      )}
     </article>
   );
 }

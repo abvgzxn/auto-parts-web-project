@@ -31,6 +31,7 @@ test("главная страница и основные секции", async (
     await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
     await expect(page.locator(`#${id}`)).toHaveText(title);
   }
+  await expect(page.getByRole("link", { name: "Тормозная система", exact: true })).toHaveAttribute("href", "/tormoznaya-sistema/");
 });
 
 test("навигация ведёт к секциям", async ({ page, isMobile }) => {
@@ -309,9 +310,9 @@ test("ассортимент и консультация доступны на �
     await page.setViewportSize({ width, height: 900 });
     const assortment = page.locator("#assortment");
     for (const title of [
-      "Запчасти для иномарок", "Автомасла", "Автохимия",
-      "Для мототехники и лодочных моторов", "Для садовой техники",
-      "Для прицепов", "Инструмент и аксессуары", "Детали, шины и диски под заказ",
+      "Запчасти для иномарок", "Для мототехники и лодочных моторов", "Автомасла",
+      "Шины и диски", "Для садовой техники", "Для прицепов",
+      "Инструмент и аксессуары", "Автохимия",
     ]) {
       const card = assortment.getByRole("article").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
       await expect(card).toBeVisible();
