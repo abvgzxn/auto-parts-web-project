@@ -64,7 +64,7 @@ export default function AssortmentPage({ page }: AssortmentPageProps) {
           <section aria-labelledby="groups-title">
             <div className="max-w-2xl">
               <h2 id="groups-title" className="text-3xl font-bold tracking-tight text-brand-navy md:text-4xl">
-                Ассортимент тормозной системы
+                Ассортимент {page.directionName.toLowerCase()}
               </h2>
               <p className="mt-4 leading-7 text-muted">
                 Подберём нужную деталь для вашего автомобиля. Конкретную совместимость и возможность заказа уточняйте при обращении.

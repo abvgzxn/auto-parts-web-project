@@ -6,12 +6,17 @@ const categories: Category[] = [
     id: "parts",
     title: "Запчасти для иномарок",
     description: "Фильтры, свечи, ремни, тормозные колодки и детали подвески для распространённых иномарок.",
-    links: [{ href: "/tormoznaya-sistema/", label: "Тормозная система" }],
+    links: [
+      { href: "/tormoznaya-sistema/", label: "Тормозная система" },
+      { href: "/podveska/", label: "Подвеска и рулевое управление" },
+      { href: "/rashodniki/", label: "Фильтры и расходники" },
+    ],
   },
   {
     id: "oils",
     title: "Автомасла",
     description: "Масла для двигателя, ГУР, КП и АКПП. Большой ассортимент моторных масел в наличии.",
+    links: [{ href: "/masla/", label: "Моторные и трансмиссионные масла" }],
   },
   {
     id: "chemicals",

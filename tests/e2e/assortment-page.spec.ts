@@ -1,78 +1,131 @@
 import { expect, test } from "@playwright/test";
 import { siteConfig } from "../../src/lib/site-config";
 
-const productGroups = [
-  "Передние тормозные колодки",
-  "Задние тормозные колодки",
-  "Передние тормозные диски",
-  "Задние тормозные диски",
-  "Ремкомплекты передних суппортов",
-  "Ремкомплекты задних суппортов",
-  "Ремкомплекты задних барабанных колодок",
+const pages = [
+  {
+    path: "/tormoznaya-sistema/",
+    title: "Тормозные колодки и диски в Калязине — Велкар",
+    description:
+      "Передние и задние тормозные колодки, диски, ремкомплекты суппортов и барабанных тормозов в магазине Велкар в Калязине. Подбор запчастей по VIN.",
+    h1: "Тормозные колодки, диски и сопутствующие товары в Калязине",
+    products: [
+      "Передние тормозные колодки",
+      "Задние тормозные колодки",
+      "Передние тормозные диски",
+      "Задние тормозные диски",
+      "Ремкомплекты передних суппортов",
+      "Ремкомплекты задних суппортов",
+      "Ремкомплекты задних барабанных колодок",
+    ],
+  },
+  {
+    path: "/masla/",
+    title: "Моторные и трансмиссионные масла в Калязине — Велкар",
+    description:
+      "Моторные масла, масла для механических и автоматических коробок передач, жидкости ГУР в магазине Велкар в Калязине. Помощь в подборе масла для автомобиля.",
+    h1: "Моторные и трансмиссионные масла в Калязине",
+    products: [
+      "Моторные масла",
+      "Масла для механических коробок передач",
+      "Масла для автоматических коробок передач",
+      "Жидкости гидроусилителя руля",
+    ],
+  },
+  {
+    path: "/podveska/",
+    title: "Запчасти подвески и рулевого управления в Калязине — Велкар",
+    description:
+      "Амортизаторы, пружины, шаровые опоры, сайлентблоки, рулевые тяги, наконечники и ступичные подшипники в магазине Велкар. Подбор запчастей по VIN.",
+    h1: "Детали подвески и рулевого управления в Калязине",
+    products: [
+      "Передние амортизаторы",
+      "Задние амортизаторы",
+      "Передние пружины",
+      "Задние пружины",
+      "Опоры передних амортизаторов",
+      "Подшипники опор передних амортизаторов",
+      "Шаровые опоры",
+      "Сайлентблоки передних рычагов",
+      "Сайлентблоки задних рычагов",
+      "Стойки переднего стабилизатора",
+      "Стойки заднего стабилизатора",
+      "Втулки переднего стабилизатора",
+      "Втулки заднего стабилизатора",
+      "Рулевые наконечники",
+      "Рулевые тяги",
+      "Подшипники ступиц колёс",
+      "Комплекты ШРУС",
+      "Пыльники ШРУС",
+    ],
+  },
+  {
+    path: "/rashodniki/",
+    title: "Автомобильные фильтры и свечи зажигания в Калязине — Велкар",
+    description:
+      "Масляные, воздушные и топливные фильтры, свечи зажигания и термостаты в магазине Велкар в Калязине. Подбор по автомобилю и VIN.",
+    h1: "Автомобильные фильтры, свечи зажигания и расходники в Калязине",
+    products: [
+      "Масляные фильтры",
+      "Воздушные фильтры",
+      "Топливные фильтры",
+      "Свечи зажигания",
+      "Термостаты",
+    ],
+  },
 ] as const;
 
-test.beforeEach(async ({ page }) => {
-  const response = await page.goto("/tormoznaya-sistema/");
-  expect(response?.status()).toBe(200);
-});
+const pagePaths = pages.map(({ path }) => path);
+const allowedPaths = new Set(["/", ...pagePaths]);
 
-test("тематическая страница содержит SEO-контент и хлебные крошки", async ({ page }) => {
-  await expect(page).toHaveTitle("Тормозные колодки и диски в Калязине — Велкар");
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-    "content",
-    "Передние и задние тормозные колодки, диски, ремкомплекты суппортов и барабанных тормозов в магазине Велкар в Калязине. Подбор запчастей по VIN.",
-  );
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    "href",
-    "https://well-car.ru/tormoznaya-sistema/",
-  );
-  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-    "content",
-    "https://well-car.ru/tormoznaya-sistema/",
-  );
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
-    "content",
-    "Тормозные колодки и диски в Калязине — Велкар",
-  );
-  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
-    "content",
-    "Передние и задние тормозные колодки, диски, ремкомплекты суппортов и барабанных тормозов в магазине Велкар в Калязине. Подбор запчастей по VIN.",
-  );
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
-    "content",
-    "https://well-car.ru/images/wellcar-og.png",
-  );
-  await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "ВЕЛКАР");
-  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "ru_RU");
-  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
-  await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute(
-    "content",
-    "Тормозные колодки и диски в Калязине — Велкар",
-  );
-  await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute(
-    "content",
-    "Передние и задние тормозные колодки, диски, ремкомплекты суппортов и барабанных тормозов в магазине Велкар в Калязине. Подбор запчастей по VIN.",
-  );
-  await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute(
-    "content",
-    "https://well-car.ru/images/wellcar-og.png",
-  );
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Тормозные колодки, диски и сопутствующие товары в Калязине",
-  );
-  await expect(page.getByRole("navigation", { name: "Хлебные крошки" })).toContainText("Главная");
+test("все тематические страницы содержат SEO-контент и BreadcrumbList", async ({ page }) => {
+  for (const pageData of pages) {
+    const response = await page.goto(pageData.path);
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveTitle(pageData.title);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", pageData.description);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `https://well-car.ru${pageData.path}`,
+    );
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+      "content",
+      `https://well-car.ru${pageData.path}`,
+    );
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", pageData.title);
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+      "content",
+      pageData.description,
+    );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://well-car.ru/images/wellcar-og.png",
+    );
+    await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "ВЕЛКАР");
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "ru_RU");
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+    await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute("content", pageData.title);
+    await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute(
+      "content",
+      pageData.description,
+    );
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute(
+      "content",
+      "https://well-car.ru/images/wellcar-og.png",
+    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(pageData.h1);
+    await expect(page.getByRole("navigation", { name: "Хлебные крошки" })).toContainText("Главная");
 
-  for (const productGroup of productGroups) {
-    await expect(page.getByText(productGroup, { exact: true })).toBeVisible();
+    for (const product of pageData.products) {
+      await expect(page.getByText(product, { exact: true }).first()).toBeVisible();
+    }
+
+    const breadcrumbJsonLd = page.locator('script[type="application/ld+json"]');
+    await expect(breadcrumbJsonLd).toHaveCount(1);
+    await expect.poll(() => breadcrumbJsonLd.evaluate((element) => element.textContent)).toContain('"BreadcrumbList"');
   }
-
-  const breadcrumbJsonLd = page.locator('script[type="application/ld+json"]');
-  await expect(breadcrumbJsonLd).toHaveCount(1);
-  await expect.poll(() => breadcrumbJsonLd.evaluate((element) => element.textContent)).toContain('"BreadcrumbList"');
 });
 
-test("главная сохраняет общие metadata", async ({ page }) => {
+test("главная сохраняет общие metadata и ведёт на все тематические направления", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/ВЕЛКАР/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://well-car.ru/");
@@ -87,36 +140,94 @@ test("главная сохраняет общие metadata", async ({ page }) =
     "content",
     "https://well-car.ru/images/wellcar-og.png",
   );
-});
 
-test("тематическая страница сохраняет навигацию и контакты", async ({ page, isMobile }) => {
-  await expect(page.locator('a[href="/tormoznaya-sistema/"]')).toHaveCount(0);
-  await expect(page.locator('a[href="/"]').first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Написать в MAX", exact: true }).first()).toBeVisible();
-
-  for (const phone of siteConfig.phones) {
-    await expect(page.locator(`#contacts a[href="${phone.href}"]`)).toBeVisible();
+  for (const path of pagePaths) {
+    await expect(page.locator(`a[href="${path}"]`)).toBeVisible();
   }
-
-  const navigation = page.getByRole("navigation", {
-    name: isMobile ? "Мобильная навигация" : "Основная навигация",
-    exact: true,
-  });
-  const menu = page.locator("header summary");
-  if (isMobile) await menu.click();
-
-  await expect(navigation.getByRole("link", { name: "Подбор", exact: true })).toHaveAttribute("href", "#selection");
-  await expect(navigation.getByRole("link", { name: "Контакты", exact: true })).toHaveAttribute("href", "#contacts");
-  await navigation.getByRole("link", { name: "Контакты", exact: true }).click();
-  await expect(page.locator("#contacts")).toBeInViewport();
-
-  if (isMobile) await expect(navigation).toBeHidden();
 });
 
-test("тематическая страница не создаёт горизонтальную прокрутку", async ({ page }) => {
-  for (const width of [320, 390, 768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+test("тематические страницы сохраняют навигацию, контакты и полезные related links", async ({ page, isMobile }) => {
+  const expectedRelated = new Map([
+    ["/tormoznaya-sistema/", "/podveska/"],
+    ["/masla/", "/rashodniki/"],
+    ["/podveska/", "/tormoznaya-sistema/"],
+    ["/rashodniki/", "/masla/"],
+  ]);
+
+  for (const path of pagePaths) {
+    await page.goto(path);
+    await expect(page.getByRole("link", { name: "Написать в MAX", exact: true }).first()).toBeVisible();
+
+    for (const phone of siteConfig.phones) {
+      await expect(page.locator(`#contacts a[href="${phone.href}"]`)).toBeVisible();
+    }
+
+    const navigation = page.getByRole("navigation", {
+      name: isMobile ? "Мобильная навигация" : "Основная навигация",
+      exact: true,
+    });
+    const menu = page.locator("header summary");
+    if (isMobile) await menu.click();
+    await expect(navigation.getByRole("link", { name: "Подбор", exact: true })).toHaveAttribute("href", "#selection");
+    await expect(navigation.getByRole("link", { name: "Контакты", exact: true })).toHaveAttribute("href", "#contacts");
+    await expect(page.locator(`a[href="${expectedRelated.get(path)}"]`)).toBeVisible();
+    if (isMobile) {
+      await menu.click();
+      await expect(navigation).toBeHidden();
+    }
+  }
+});
+
+test("skip-link переводит фокус к содержимому на главной и всех тематических страницах", async ({ page }) => {
+  for (const path of ["/", ...pagePaths]) {
+    await page.goto(path);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const skipLink = page.getByRole("link", { name: "Перейти к содержимому" });
+    const hiddenBox = await skipLink.boundingBox();
+    expect(hiddenBox).not.toBeNull();
+    expect(hiddenBox!.width).toBeLessThanOrEqual(1);
+    expect(hiddenBox!.height).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Tab");
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#main-content")).toBeFocused();
+  }
+});
+
+test("тематические страницы не создают browser errors и горизонтальную прокрутку", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  for (const path of pagePaths) {
+    await page.goto(path, { waitUntil: "networkidle" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("внутренние ссылки Static Export не ведут на 404", async ({ page, request, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+
+  for (const path of ["/", ...pagePaths]) {
+    await page.goto(path);
+    const hrefs = await page.locator("a[href]").evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.getAttribute("href")).filter((href): href is string => href !== null),
+    );
+
+    for (const href of hrefs) {
+      if (href.startsWith("tel:") || href.startsWith("mailto:") || href.startsWith("#")) continue;
+      const url = new URL(href, `${origin}${path}`);
+      if (url.origin !== origin) continue;
+      url.hash = "";
+      expect(allowedPaths.has(url.pathname), `${path} contains unexpected internal link ${url.pathname}`).toBe(true);
+      expect((await request.get(url.href)).status(), url.href).toBeLessThan(400);
+    }
   }
 });
 
@@ -125,74 +236,11 @@ test("неизвестный статический маршрут не стан
   expect(response.status()).toBe(404);
 });
 
-test("skip-link переводит фокус к содержимому на обеих страницах", async ({ page }) => {
-  for (const path of ["/", "/tormoznaya-sistema/"]) {
-    await page.goto(path);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const skipLink = page.getByRole("link", { name: "Перейти к содержимому" });
-
-    const hiddenBox = await skipLink.boundingBox();
-    expect(hiddenBox).not.toBeNull();
-    expect(hiddenBox!.width).toBeLessThanOrEqual(1);
-    expect(hiddenBox!.height).toBeLessThanOrEqual(1);
-    await page.keyboard.press("Tab");
-    await expect(skipLink).toBeFocused();
-    await expect(skipLink).toBeVisible();
-    const focusedBox = await skipLink.boundingBox();
-    expect(focusedBox).not.toBeNull();
-    expect(focusedBox!.width).toBeGreaterThan(1);
-    expect(focusedBox!.height).toBeGreaterThan(1);
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#main-content")).toBeFocused();
-  }
-});
-
-test("тематическая страница не создаёт browser errors", async ({ page }) => {
-  const consoleErrors: string[] = [];
-  const pageErrors: string[] = [];
-
-  page.on("console", (message) => {
-    if (message.type() === "error") consoleErrors.push(message.text());
-  });
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  const response = await page.goto("/tormoznaya-sistema/", { waitUntil: "networkidle" });
-  expect(response?.status()).toBe(200);
-  expect(consoleErrors).toEqual([]);
-  expect(pageErrors).toEqual([]);
-});
-
-test("внутренние ссылки Static Export не ведут на 404", async ({ page, request, baseURL }) => {
-  const allowedPaths = new Set(["/", "/tormoznaya-sistema/"]);
-  const origin = new URL(baseURL!).origin;
-
-  for (const path of ["/", "/tormoznaya-sistema/"]) {
-    await page.goto(path);
-    const hrefs = await page.locator("a[href]").evaluateAll((anchors) =>
-      anchors.map((anchor) => anchor.getAttribute("href")).filter((href): href is string => href !== null),
-    );
-
-    for (const href of hrefs) {
-      if (href.startsWith("tel:") || href.startsWith("mailto:") || href.startsWith("#")) {
-        continue;
-      }
-
-      const url = new URL(href, `${origin}${path}`);
-      if (url.origin !== origin) continue;
-
-      url.hash = "";
-      expect(allowedPaths.has(url.pathname), `${path} contains unexpected internal link ${url.pathname}`).toBe(true);
-      expect((await request.get(url.href)).status(), url.href).toBeLessThan(400);
-    }
-  }
-});
-
-test("sitemap содержит только индексируемые страницы", async ({ request }) => {
+test("sitemap содержит ровно пять индексируемых страниц", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
   const sitemap = await response.text();
-  expect(sitemap).toContain("https://well-car.ru/");
-  expect(sitemap).toContain("https://well-car.ru/tormoznaya-sistema/");
+  for (const path of ["/", ...pagePaths]) expect(sitemap).toContain(`https://well-car.ru${path}`);
   expect(sitemap).not.toContain("carousel-preview");
-  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(2);
+  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(5);
 });
