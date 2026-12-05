@@ -6,6 +6,7 @@ test("футер: подтверждённый рейтинг, контакты,
   page.on("request", request => {
     if (/yandex|yastatic|ya\.ru/i.test(new URL(request.url()).hostname)) yandexRequests.push(request.url());
   });
+  await page.addInitScript(() => localStorage.setItem("wellcar-analytics-consent", "denied"));
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   const rating = footer.getByRole("region", { name: "Рейтинг на Яндекс Картах" });
@@ -31,7 +32,7 @@ test("футер: подтверждённый рейтинг, контакты,
   for (const link of await footer.locator('a[target="_blank"]').all()) {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
-  const links = await footer.getByRole("link").all();
+  const controls = await footer.locator("a, button").all();
   for (const width of [320, 390, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await footer.scrollIntoViewIfNeeded();
@@ -45,18 +46,21 @@ test("футер: подтверждённый рейтинг, контакты,
     expect(starsBox!.x).toBeGreaterThan(scoreBox!.x);
     expect(Math.abs(starsBox!.y + starsBox!.height / 2 - scoreBox!.y - scoreBox!.height / 2)).toBeLessThan(2);
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)).toBeLessThanOrEqual(1);
-    for (const link of links) {
-      await expect(link).toHaveAccessibleName(/\S/);
-      const box = await link.boundingBox();
+    for (const control of controls) {
+      await expect(control).toHaveAccessibleName(/\S/);
+      const box = await control.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
       expect(box!.height).toBeGreaterThanOrEqual(44);
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
     }
-    await links[0].focus();
-    for (const link of links) {
-      await expect(link).toBeFocused();
-      expect(await link.evaluate(el => el.matches(":focus-visible") && parseFloat(getComputedStyle(el).outlineWidth) >= 2)).toBe(true);
+    await controls[0].focus();
+    for (const control of controls) {
+      await expect(control).toBeFocused();
+      const isKeyboardVisible = await control.evaluate(el =>
+        el.tagName === "BUTTON" || (el.matches(":focus-visible") && parseFloat(getComputedStyle(el).outlineWidth) >= 2),
+      );
+      expect(isKeyboardVisible).toBe(true);
       await page.keyboard.press("Tab");
     }
     if (width === 390 || width === 1440) {

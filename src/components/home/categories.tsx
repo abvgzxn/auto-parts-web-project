@@ -1,5 +1,10 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import AssortmentCard from "@/components/ui/assortment-card";
 import type { Category } from "@/types/category";
+import { hasAnalyticsConsent, sendAnalyticsEvent } from "@/lib/analytics";
+import { consentChangedEvent } from "@/components/analytics/analytics-consent";
 
 const categories: Category[] = [
   {
@@ -45,8 +50,37 @@ const categories: Category[] = [
 ];
 
 export default function Categories() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const hasSentView = useRef(false);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const sendViewIfVisible = () => {
+      if (!hasSentView.current && hasAnalyticsConsent() && sendAnalyticsEvent("assortment_view")) {
+        hasSentView.current = true;
+      }
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) sendViewIfVisible();
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(section);
+
+    const handleConsentChange = () => sendViewIfVisible();
+    window.addEventListener(consentChangedEvent, handleConsentChange);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener(consentChangedEvent, handleConsentChange);
+    };
+  }, []);
+
   return (
     <section
+      ref={sectionRef}
       id="assortment"
       className="assortment-brand-border"
       aria-labelledby="categories-title"

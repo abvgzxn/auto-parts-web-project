@@ -56,6 +56,7 @@ body {
 /* Единый видимый фокус; currentColor подходит и для светлых, и для тёмных секций. */
 @layer base {
   a:focus-visible,
+  button:focus-visible,
   summary:focus-visible,
   iframe:focus-visible {
     outline: 2px solid currentColor;

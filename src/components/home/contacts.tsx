@@ -1,6 +1,7 @@
 import MaxLink from "@/components/ui/max-link";
 import { siteConfig } from "@/lib/site-config";
 import StoreMap from "@/components/store-map";
+import TrackedMapLink from "@/components/ui/tracked-map-link";
 
 export default function Contacts() {
   return (
@@ -24,14 +25,12 @@ export default function Contacts() {
           <address className="mt-5 max-w-md text-lg leading-7 text-foreground not-italic">
             {siteConfig.address.full}
           </address>
-          <a
-            href={siteConfig.mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex min-h-11 items-center self-start rounded-sm py-2 font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2"
-          >
-            Открыть в Яндекс Картах
-          </a>
+           <TrackedMapLink
+             href={siteConfig.mapsUrl}
+             className="mt-3 inline-flex min-h-11 items-center self-start rounded-sm py-2 font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2"
+           >
+             Открыть в Яндекс Картах
+           </TrackedMapLink>
           <div className="mt-6 border-t border-border pt-6">
             <h4 className="font-semibold text-brand-navy">Режим работы</h4>
             <dl className="mt-3 space-y-3">

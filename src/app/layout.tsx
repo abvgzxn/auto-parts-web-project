@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Arimo } from "next/font/google";
 import "./globals.css";
 import SiteFooter from "@/components/site-footer";
+import AnalyticsConsent from "@/components/analytics/analytics-consent";
 import { siteConfig } from "@/lib/site-config";
 
 const arimo = Arimo({
@@ -51,6 +52,7 @@ export default function RootLayout({
       <body className={`${arimo.variable} antialiased`}>
         {children}
         <SiteFooter />
+        <AnalyticsConsent />
       </body>
     </html>
   );

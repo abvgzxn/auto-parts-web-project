@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { siteConfig } from "@/lib/site-config";
+import TrackedMapLink from "@/components/ui/tracked-map-link";
 
 export default function StoreMap() {
   const [isMapVisible, setIsMapVisible] = useState(false);
@@ -55,14 +56,12 @@ export default function StoreMap() {
             Интерактивная карта загрузится после нажатия.
           </p>
 
-          <a
-            href={siteConfig.mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2"
-          >
-            Открыть в Яндекс Картах
-          </a>
+           <TrackedMapLink
+             href={siteConfig.mapsUrl}
+             className="mt-1 inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2"
+           >
+             Открыть в Яндекс Картах
+           </TrackedMapLink>
         </div>
       )}
     </figure>
