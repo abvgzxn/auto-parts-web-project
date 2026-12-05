@@ -7,7 +7,7 @@ import Selection from "@/components/home/selection";
 import MaxLink from "@/components/ui/max-link";
 import SiteHeader from "@/components/site-header";
 import SkipLink from "@/components/ui/skip-link";
-import { getAssortmentPage } from "@/data/assortment-pages";
+import { assortmentNavigationPages } from "@/data/assortment-pages";
 import { siteConfig } from "@/lib/site-config";
 import type { AssortmentPage as AssortmentPageData } from "@/types/assortment-page";
 
@@ -24,9 +24,11 @@ type AssortmentPageProps = {
 };
 
 export default function AssortmentPage({ page }: AssortmentPageProps) {
-  const relatedPages = page.relatedSlugs
-    .map((slug) => getAssortmentPage(slug))
-    .filter((related): related is AssortmentPageData => related !== undefined);
+  const currentIndex = assortmentNavigationPages.findIndex(({ slug }) => slug === page.slug);
+  const previousPage = assortmentNavigationPages[
+    (currentIndex - 1 + assortmentNavigationPages.length) % assortmentNavigationPages.length
+  ];
+  const nextPage = assortmentNavigationPages[(currentIndex + 1) % assortmentNavigationPages.length];
 
   return (
     <>
@@ -34,7 +36,15 @@ export default function AssortmentPage({ page }: AssortmentPageProps) {
       <SiteHeader navigationLinks={internalNavigation} />
       <main id="main-content" tabIndex={-1} className="min-h-screen bg-background">
         <div className="site-container flex flex-col gap-12 py-8 md:gap-16 md:py-10">
-          <Breadcrumbs current={page.directionName} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Breadcrumbs current={page.directionName} />
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center rounded-sm font-semibold text-brand-navy underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-navy"
+            >
+              ← На главную
+            </Link>
+          </div>
 
           <section aria-labelledby="assortment-page-title" className="relative overflow-hidden rounded-2xl bg-brand-navy px-5 py-8 text-white md:px-10 md:py-12">
             <span aria-hidden="true" className="absolute inset-y-0 left-0 w-2 bg-brand-cyan" />
@@ -64,10 +74,10 @@ export default function AssortmentPage({ page }: AssortmentPageProps) {
           <section aria-labelledby="groups-title">
             <div className="max-w-2xl">
               <h2 id="groups-title" className="text-3xl font-bold tracking-tight text-brand-navy md:text-4xl">
-                Ассортимент {page.directionName.toLowerCase()}
+                {page.assortmentHeading}
               </h2>
               <p className="mt-4 leading-7 text-muted">
-                Подберём нужную деталь для вашего автомобиля. Конкретную совместимость и возможность заказа уточняйте при обращении.
+                Посмотрите основные товарные группы этого направления. Совместимость, наличие и возможность заказа уточняйте при обращении.
               </p>
             </div>
             <div className="mt-8 grid gap-5 sm:grid-cols-2">
@@ -80,20 +90,33 @@ export default function AssortmentPage({ page }: AssortmentPageProps) {
           <Selection />
           <Contacts />
 
-          {relatedPages.length > 0 && (
-            <section aria-labelledby="related-directions-title">
-              <h2 id="related-directions-title" className="text-3xl font-bold tracking-tight text-brand-navy">
-                Другие направления
-              </h2>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                {relatedPages.map((related) => (
-                  <Link key={related.slug} href={`/${related.slug}/`} className="rounded-xl border border-border bg-surface p-5 font-semibold text-brand-navy hover:border-brand-navy">
-                    {related.directionName}
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+          <section aria-labelledby="directions-navigation-title">
+            <h2 id="directions-navigation-title" className="text-3xl font-bold tracking-tight text-brand-navy">
+              Навигация по направлениям
+            </h2>
+            <div className="mt-6 grid gap-4 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
+              <Link
+                href={`/${previousPage.slug}/`}
+                className="rounded-xl border border-border bg-surface p-5 text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-navy"
+              >
+                <span className="block text-sm text-muted">← Предыдущий раздел</span>
+                <span className="mt-2 block font-semibold">{previousPage.directionName}</span>
+              </Link>
+              <Link
+                href="/"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-navy px-6 py-4 font-semibold text-white hover:bg-[#003653] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-navy"
+              >
+                Вернуться на главную
+              </Link>
+              <Link
+                href={`/${nextPage.slug}/`}
+                className="rounded-xl border border-border bg-surface p-5 text-right text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-navy"
+              >
+                <span className="block text-sm text-muted">Следующий раздел →</span>
+                <span className="mt-2 block font-semibold">{nextPage.directionName}</span>
+              </Link>
+            </div>
+          </section>
         </div>
       </main>
     </>

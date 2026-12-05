@@ -14,6 +14,7 @@ export type AssortmentGroup = {
 export type AssortmentPage = {
   slug: string;
   directionName: string;
+  assortmentHeading: string;
   h1: string;
   title: string;
   description: string;

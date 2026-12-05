@@ -8,6 +8,7 @@ const pages = [
     description:
       "Передние и задние тормозные колодки, диски, ремкомплекты суппортов и барабанных тормозов в магазине Велкар в Калязине. Подбор запчастей по VIN.",
     h1: "Тормозные колодки, диски и сопутствующие товары в Калязине",
+    assortmentHeading: "Ассортимент комплектующих для тормозной системы",
     products: [
       "Передние тормозные колодки",
       "Задние тормозные колодки",
@@ -24,6 +25,7 @@ const pages = [
     description:
       "Моторные масла, масла для механических и автоматических коробок передач, жидкости ГУР в магазине Велкар в Калязине. Помощь в подборе масла для автомобиля.",
     h1: "Моторные и трансмиссионные масла в Калязине",
+    assortmentHeading: "Ассортимент моторных и трансмиссионных масел",
     products: [
       "Моторные масла",
       "Масла для механических коробок передач",
@@ -37,6 +39,7 @@ const pages = [
     description:
       "Амортизаторы, пружины, шаровые опоры, сайлентблоки, рулевые тяги, наконечники и ступичные подшипники в магазине Велкар. Подбор запчастей по VIN.",
     h1: "Детали подвески и рулевого управления в Калязине",
+    assortmentHeading: "Ассортимент запасных частей для подвески и рулевого механизма",
     products: [
       "Передние амортизаторы",
       "Задние амортизаторы",
@@ -64,6 +67,7 @@ const pages = [
     description:
       "Масляные, воздушные и топливные фильтры, свечи зажигания и термостаты в магазине Велкар в Калязине. Подбор по автомобилю и VIN.",
     h1: "Автомобильные фильтры, свечи зажигания и расходники в Калязине",
+    assortmentHeading: "Ассортимент фильтров, свечей и расходных материалов",
     products: [
       "Масляные фильтры",
       "Воздушные фильтры",
@@ -78,6 +82,7 @@ const pages = [
     description:
       "Аккумуляторы для европейских, японских и китайских автомобилей, квадроциклов и снегоходов. Подбор АКБ в магазине Велкар в Калязине.",
     h1: "Автомобильные аккумуляторы и АКБ для мототехники в Калязине",
+    assortmentHeading: "Ассортимент аккумуляторных батарей",
     products: [
       "Автомобильные аккумуляторы",
       "Аккумуляторы для европейских автомобилей",
@@ -92,6 +97,7 @@ const pages = [
     description:
       "Комплекты ремней ГРМ, натяжные ролики, клиновые и поликлиновые ремни. Подбор запчастей по автомобилю и VIN в магазине Велкар.",
     h1: "Ремни ГРМ, приводные ремни и ролики в Калязине",
+    assortmentHeading: "Ассортимент ремней и натяжных роликов",
     products: [
       "Ремни ГРМ",
       "Комплекты ремней ГРМ",
@@ -106,6 +112,7 @@ const pages = [
     description:
       "Антикор, антигравий, герметики, присадки, очистители, полироли и технические смазки в магазине Велкар в Калязине.",
     h1: "Автохимия, технические смазки и средства ухода за автомобилем в Калязине",
+    assortmentHeading: "Ассортимент автохимии и технических смазок",
     products: [
       "Антигравий",
       "Антикор",
@@ -145,6 +152,7 @@ const pages = [
     description:
       "Галогенные и светодиодные автомобильные лампы, комплекты ламп головного света, габаритные и салонные лампы в магазине Велкар.",
     h1: "Автомобильные лампы и автосвет в Калязине",
+    assortmentHeading: "Ассортимент автомобильных ламп",
     products: [
       "Галогенные лампы",
       "Светодиодные лампы",
@@ -159,6 +167,7 @@ const pages = [
     description:
       "Щётки стеклоочистителя, щётки для снега со скребком, щётки и губки для мойки автомобиля в магазине Велкар в Калязине.",
     h1: "Автоаксессуары и щётки стеклоочистителя в Калязине",
+    assortmentHeading: "Ассортимент автомобильных аксессуаров",
     products: [
       "Щётки стеклоочистителя",
       "Щётки для снега со скребком",
@@ -172,6 +181,7 @@ const pages = [
     description:
       "Свечи зажигания, масляные фильтры, масла и смазки для мототехники, квадроциклов, снегоходов и лодочных моторов в Калязине.",
     h1: "Масла, свечи и расходники для мототехники и лодочных моторов в Калязине",
+    assortmentHeading: "Ассортимент товаров для мототехники и лодочных моторов",
     products: [
       "Свечи зажигания для мототехники",
       "Свечи зажигания для лодочных моторов",
@@ -191,6 +201,18 @@ const pages = [
 
 const pagePaths = pages.map(({ path }) => path);
 const allowedPaths = new Set(["/", ...pagePaths]);
+const navigationPaths = [
+  "/tormoznaya-sistema/",
+  "/podveska/",
+  "/rashodniki/",
+  "/remni-i-roliki/",
+  "/akkumulyatory/",
+  "/masla/",
+  "/avtohimiya/",
+  "/avtosvet/",
+  "/avtoaksessuary/",
+  "/mototehnika/",
+] as const;
 
 test("все тематические страницы содержат SEO-контент и BreadcrumbList", async ({ page }) => {
   for (const pageData of pages) {
@@ -228,6 +250,8 @@ test("все тематические страницы содержат SEO-ко
       "https://well-car.ru/images/wellcar-og.png",
     );
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(pageData.h1);
+    await expect(page.getByRole("heading", { level: 2, name: pageData.assortmentHeading, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: /Ассортимент тормозная система/i })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Хлебные крошки" })).toContainText("Главная");
 
     for (const product of pageData.products) {
@@ -259,25 +283,26 @@ test("главная сохраняет общие metadata и ведёт на �
   for (const path of pagePaths) {
     await expect(page.locator(`a[href="${path}"]`)).toBeVisible();
   }
+  await expect(page.getByRole("heading", { name: "Шины и диски", exact: true })).toBeVisible();
+  await expect(page.getByText("Шины и диски в наличии и под заказ. Конкретные позиции уточняйте у менеджеров по телефону или в чате.", { exact: true })).toBeVisible();
+  await expect(await page.locator("#assortment article h3").allTextContents()).toEqual([
+    "Запчасти для иномарок",
+    "Для мототехники и лодочных моторов",
+    "Автомасла",
+    "Шины и диски",
+    "Для садовой техники",
+    "Для прицепов",
+    "Инструмент и аксессуары",
+    "Автохимия",
+  ]);
 });
 
-test("тематические страницы сохраняют навигацию, контакты и полезные related links", async ({ page, isMobile }) => {
-  const expectedRelated = new Map<string, readonly string[]>([
-    ["/tormoznaya-sistema/", ["/podveska/"]],
-    ["/masla/", ["/rashodniki/"]],
-    ["/podveska/", ["/tormoznaya-sistema/"]],
-    ["/rashodniki/", ["/masla/"]],
-    ["/akkumulyatory/", ["/rashodniki/"]],
-    ["/remni-i-roliki/", ["/podveska/"]],
-    ["/avtohimiya/", ["/avtoaksessuary/"]],
-    ["/avtosvet/", ["/avtoaksessuary/"]],
-    ["/avtoaksessuary/", ["/avtohimiya/"]],
-    ["/mototehnika/", ["/masla/", "/akkumulyatory/", "/rashodniki/"]],
-  ]);
-
-  for (const path of pagePaths) {
+test("тематические страницы сохраняют навигацию, контакты и циклические переходы", async ({ page, isMobile }) => {
+  for (const [index, path] of navigationPaths.entries()) {
     await page.goto(path);
     await expect(page.getByRole("link", { name: "Написать в MAX", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "← На главную", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Вернуться на главную", exact: true })).toBeVisible();
 
     for (const phone of siteConfig.phones) {
       await expect(page.locator(`#contacts a[href="${phone.href}"]`)).toBeVisible();
@@ -291,9 +316,12 @@ test("тематические страницы сохраняют навига�
     if (isMobile) await menu.click();
     await expect(navigation.getByRole("link", { name: "Подбор", exact: true })).toHaveAttribute("href", "#selection");
     await expect(navigation.getByRole("link", { name: "Контакты", exact: true })).toHaveAttribute("href", "#contacts");
-    for (const relatedPath of expectedRelated.get(path) ?? []) {
-      await expect(page.locator(`a[href="${relatedPath}"]`)).toBeVisible();
-    }
+    const previousPath = navigationPaths[(index - 1 + navigationPaths.length) % navigationPaths.length];
+    const nextPath = navigationPaths[(index + 1) % navigationPaths.length];
+    await expect(page.locator(`a[href="${previousPath}"]`).filter({ hasText: "Предыдущий раздел" })).toBeVisible();
+    await expect(page.locator(`a[href="${nextPath}"]`).filter({ hasText: "Следующий раздел" })).toBeVisible();
+    await page.locator(`a[href="${nextPath}"]`).filter({ hasText: "Следующий раздел" }).focus();
+    await expect(page.locator(`a[href="${nextPath}"]`).filter({ hasText: "Следующий раздел" })).toBeFocused();
     if (isMobile) {
       await menu.click();
       await expect(navigation).toBeHidden();

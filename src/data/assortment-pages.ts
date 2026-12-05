@@ -4,6 +4,7 @@ export const assortmentPages = [
   {
     slug: "tormoznaya-sistema",
     directionName: "Тормозная система",
+    assortmentHeading: "Ассортимент комплектующих для тормозной системы",
     h1: "Тормозные колодки, диски и сопутствующие товары в Калязине",
     title: "Тормозные колодки и диски в Калязине — Велкар",
     description:
@@ -36,6 +37,7 @@ export const assortmentPages = [
   {
     slug: "masla",
     directionName: "Моторные и трансмиссионные масла",
+    assortmentHeading: "Ассортимент моторных и трансмиссионных масел",
     h1: "Моторные и трансмиссионные масла в Калязине",
     title: "Моторные и трансмиссионные масла в Калязине — Велкар",
     description:
@@ -58,6 +60,7 @@ export const assortmentPages = [
   {
     slug: "podveska",
     directionName: "Подвеска и рулевое управление",
+    assortmentHeading: "Ассортимент запасных частей для подвески и рулевого механизма",
     h1: "Детали подвески и рулевого управления в Калязине",
     title: "Запчасти подвески и рулевого управления в Калязине — Велкар",
     description:
@@ -113,6 +116,7 @@ export const assortmentPages = [
   {
     slug: "rashodniki",
     directionName: "Фильтры, свечи и расходники",
+    assortmentHeading: "Ассортимент фильтров, свечей и расходных материалов",
     h1: "Автомобильные фильтры, свечи зажигания и расходники в Калязине",
     title: "Автомобильные фильтры и свечи зажигания в Калязине — Велкар",
     description:
@@ -132,6 +136,7 @@ export const assortmentPages = [
   {
     slug: "akkumulyatory",
     directionName: "Аккумуляторы для автомобилей и мототехники",
+    assortmentHeading: "Ассортимент аккумуляторных батарей",
     h1: "Автомобильные аккумуляторы и АКБ для мототехники в Калязине",
     title: "Аккумуляторы для автомобилей и мототехники в Калязине — Велкар",
     description:
@@ -157,6 +162,7 @@ export const assortmentPages = [
   {
     slug: "remni-i-roliki",
     directionName: "Ремни и ролики",
+    assortmentHeading: "Ассортимент ремней и натяжных роликов",
     h1: "Ремни ГРМ, приводные ремни и ролики в Калязине",
     title: "Ремни ГРМ, приводные ремни и ролики в Калязине — Велкар",
     description:
@@ -181,6 +187,7 @@ export const assortmentPages = [
   {
     slug: "avtohimiya",
     directionName: "Автохимия и технические смазки",
+    assortmentHeading: "Ассортимент автохимии и технических смазок",
     h1: "Автохимия, технические смазки и средства ухода за автомобилем в Калязине",
     title: "Автохимия и технические смазки в Калязине — Велкар",
     description:
@@ -246,6 +253,7 @@ export const assortmentPages = [
   {
     slug: "avtosvet",
     directionName: "Автомобильное освещение",
+    assortmentHeading: "Ассортимент автомобильных ламп",
     h1: "Автомобильные лампы и автосвет в Калязине",
     title: "Автомобильные лампы и автосвет в Калязине — Велкар",
     description:
@@ -262,6 +270,7 @@ export const assortmentPages = [
   {
     slug: "avtoaksessuary",
     directionName: "Автоаксессуары",
+    assortmentHeading: "Ассортимент автомобильных аксессуаров",
     h1: "Автоаксессуары и щётки стеклоочистителя в Калязине",
     title: "Автоаксессуары и щётки стеклоочистителя в Калязине — Велкар",
     description:
@@ -281,6 +290,7 @@ export const assortmentPages = [
   {
     slug: "mototehnika",
     directionName: "Мототехника и лодочные моторы",
+    assortmentHeading: "Ассортимент товаров для мототехники и лодочных моторов",
     h1: "Масла, свечи и расходники для мототехники и лодочных моторов в Калязине",
     title: "Масла и расходники для мототехники и лодочных моторов — Велкар",
     description:
@@ -325,3 +335,20 @@ export const assortmentPages = [
 export function getAssortmentPage(slug: string): AssortmentPage | undefined {
   return assortmentPages.find((page) => page.slug === slug);
 }
+
+export const assortmentNavigationSlugs = [
+  "tormoznaya-sistema",
+  "podveska",
+  "rashodniki",
+  "remni-i-roliki",
+  "akkumulyatory",
+  "masla",
+  "avtohimiya",
+  "avtosvet",
+  "avtoaksessuary",
+  "mototehnika",
+] as const;
+
+export const assortmentNavigationPages = assortmentNavigationSlugs
+  .map(getAssortmentPage)
+  .filter((page): page is AssortmentPage => page !== undefined);
