@@ -7,16 +7,17 @@ type TrackedMapLinkProps = {
   href: string;
   children: ReactNode;
   className?: string;
+  trackRoute?: boolean;
 };
 
-export default function TrackedMapLink({ href, children, className }: TrackedMapLinkProps) {
+export default function TrackedMapLink({ href, children, className, trackRoute = false }: TrackedMapLinkProps) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       className={className}
-      onClick={() => sendAnalyticsEvent("route_click")}
+      onClick={trackRoute ? () => sendAnalyticsEvent("route_click") : undefined}
     >
       {children}
     </a>

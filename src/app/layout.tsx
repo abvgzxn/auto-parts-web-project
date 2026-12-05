@@ -50,9 +50,9 @@ export default function RootLayout({
   return (
     <html lang="ru">
       <body className={`${arimo.variable} antialiased`}>
+        <AnalyticsConsent />
         {children}
         <SiteFooter />
-        <AnalyticsConsent />
       </body>
     </html>
   );

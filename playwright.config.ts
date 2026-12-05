@@ -12,6 +12,9 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: "chromium",
+    launchOptions: {
+      args: ["--host-resolver-rules=MAP well-car.ru 127.0.0.1"],
+    },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -43,6 +43,7 @@ export default function AboutStore() {
 
         <TrackedMapLink
           href={siteConfig.mapsUrl}
+          trackRoute
           className="mt-5 inline-flex min-h-12 w-full md:w-auto items-center justify-center rounded-xl bg-brand-navy px-6 py-3 font-semibold text-white transition-colors hover:bg-[#003653] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
         >
           Построить маршрут

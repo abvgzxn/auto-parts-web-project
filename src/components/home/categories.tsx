@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import AssortmentCard from "@/components/ui/assortment-card";
 import type { Category } from "@/types/category";
-import { hasAnalyticsConsent, sendAnalyticsEvent } from "@/lib/analytics";
+import { hasAnalyticsConsent, METRIKA_READY_EVENT, sendAnalyticsEvent } from "@/lib/analytics";
 import { consentChangedEvent } from "@/components/analytics/analytics-consent";
 
 const categories: Category[] = [
@@ -50,37 +50,44 @@ const categories: Category[] = [
 ];
 
 export default function Categories() {
-  const sectionRef = useRef<HTMLElement>(null);
+  const firstCardRef = useRef<HTMLElement>(null);
   const hasSentView = useRef(false);
 
   useEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
+    const target = firstCardRef.current;
+    if (!target) return;
 
+    const isHalfVisible = () => {
+      const { top, bottom, height } = target.getBoundingClientRect();
+      const visibleHeight = Math.max(0, Math.min(bottom, window.innerHeight) - Math.max(top, 0));
+      return height > 0 && visibleHeight / height >= 0.5;
+    };
     const sendViewIfVisible = () => {
-      if (!hasSentView.current && hasAnalyticsConsent() && sendAnalyticsEvent("assortment_view")) {
+      if (!hasSentView.current && hasAnalyticsConsent() && isHalfVisible() && sendAnalyticsEvent("assortment_view")) {
         hasSentView.current = true;
       }
     };
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) sendViewIfVisible();
+        if (entry && entry.intersectionRatio >= 0.5) sendViewIfVisible();
       },
-      { threshold: 0.5 },
+      { threshold: [0, 0.5] },
     );
-    observer.observe(section);
+    observer.observe(target);
 
     const handleConsentChange = () => sendViewIfVisible();
     window.addEventListener(consentChangedEvent, handleConsentChange);
+    window.addEventListener(METRIKA_READY_EVENT, handleConsentChange);
+    sendViewIfVisible();
     return () => {
       observer.disconnect();
       window.removeEventListener(consentChangedEvent, handleConsentChange);
+      window.removeEventListener(METRIKA_READY_EVENT, handleConsentChange);
     };
   }, []);
 
   return (
     <section
-      ref={sectionRef}
       id="assortment"
       className="assortment-brand-border"
       aria-labelledby="categories-title"
@@ -100,10 +107,11 @@ export default function Categories() {
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2">
         {categories.map((category) => (
-            <AssortmentCard
+          <AssortmentCard
             key={category.id}
             category={category}
-            />
+            articleRef={category.id === categories[0].id ? firstCardRef : undefined}
+          />
         ))}
       </div>
       <p className="mt-6 max-w-3xl text-sm leading-6 text-muted">

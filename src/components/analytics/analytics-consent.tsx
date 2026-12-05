@@ -1,13 +1,15 @@
 "use client";
 
-import Script from "next/script";
 import { startTransition, useEffect, useState } from "react";
 import {
   ANALYTICS_CONSENT_STORAGE_KEY,
+  allowYandexMetrika,
+  blockYandexMetrika,
   type AnalyticsConsent,
-  initializeYandexMetrika,
-  prepareYandexMetrika,
-  removeYandexMetrika,
+  hasMetrikaStarted,
+  loadYandexMetrika,
+  readAnalyticsConsent,
+  setAnalyticsConsent,
 } from "@/lib/analytics";
 
 const consentChangedEvent = "wellcar:analytics-consent-changed";
@@ -30,7 +32,6 @@ function saveConsent(value: AnalyticsConsent): void {
   } catch {
     // If storage is unavailable, the choice applies to this page view only.
   }
-  window.dispatchEvent(new CustomEvent(consentChangedEvent, { detail: value }));
 }
 
 export default function AnalyticsConsent() {
@@ -38,48 +39,67 @@ export default function AnalyticsConsent() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(ANALYTICS_CONSENT_STORAGE_KEY);
-      if (saved === "granted" || saved === "denied") {
-        startTransition(() => setConsent(saved));
-      }
-    } catch {
-      startTransition(() => setConsent("denied"));
+    const saved = readAnalyticsConsent();
+    startTransition(() => setConsent(saved));
+    if (saved !== "unknown") {
+      window.dispatchEvent(new CustomEvent(consentChangedEvent, { detail: saved }));
     }
 
     const openSettings = () => setIsSettingsOpen(true);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== ANALYTICS_CONSENT_STORAGE_KEY && event.key !== null) return;
+
+      const nextConsent: AnalyticsConsent | "unknown" =
+        event.newValue === "granted" || event.newValue === "denied" ? event.newValue : "unknown";
+      setAnalyticsConsent(nextConsent);
+      setConsent(nextConsent);
+      window.dispatchEvent(new CustomEvent(consentChangedEvent, { detail: nextConsent }));
+
+      if (nextConsent === "granted" && canLoadMetrika()) {
+        allowYandexMetrika();
+        loadYandexMetrika();
+      } else {
+        const shouldReload = hasMetrikaStarted();
+        blockYandexMetrika();
+        if (shouldReload) window.location.reload();
+      }
+    };
     window.addEventListener(settingsEvent, openSettings);
-    return () => window.removeEventListener(settingsEvent, openSettings);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(settingsEvent, openSettings);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   useEffect(() => {
     if (consent === "granted" && canLoadMetrika()) {
-      prepareYandexMetrika();
-    } else if (consent === "denied") {
-      removeYandexMetrika();
+      allowYandexMetrika();
+      loadYandexMetrika();
     }
   }, [consent]);
 
   const chooseConsent = (value: AnalyticsConsent) => {
+    const shouldReload = value === "denied" && hasMetrikaStarted();
+    setAnalyticsConsent(value);
     saveConsent(value);
     setConsent(value);
     setIsSettingsOpen(false);
+    window.dispatchEvent(new CustomEvent(consentChangedEvent, { detail: value }));
+
+    if (value === "granted" && canLoadMetrika()) {
+      allowYandexMetrika();
+      loadYandexMetrika();
+    } else {
+      blockYandexMetrika();
+      if (shouldReload) window.location.reload();
+    }
   };
 
-  const shouldLoadScript = consent === "granted" && canLoadMetrika();
   const showBanner = consent === "unknown" || isSettingsOpen;
 
   return (
     <>
-      {shouldLoadScript ? (
-        <Script
-          id="wellcar-yandex-metrika"
-          src="https://mc.yandex.ru/metrika/tag.js"
-          strategy="afterInteractive"
-          onLoad={initializeYandexMetrika}
-          onReady={initializeYandexMetrika}
-        />
-      ) : null}
       {showBanner ? (
         <section
           aria-label="Настройки аналитики"
