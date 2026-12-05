@@ -4,7 +4,7 @@ import MaxLink from "@/components/ui/max-link";
 import MobileNavigation from "@/components/mobile-navigation";
 import { siteConfig } from "@/lib/site-config";
 
-const navigationLinks = [
+const defaultNavigationLinks = [
   { href: "#assortment", label: "Ассортимент" },
   { href: "#oils", label: "Масла" },
   { href: "#selection", label: "Подбор" },
@@ -12,7 +12,11 @@ const navigationLinks = [
   { href: "#contacts", label: "Контакты" },
 ];
 
-export default function SiteHeader() {
+type SiteHeaderProps = {
+  navigationLinks?: readonly { href: string; label: string }[];
+};
+
+export default function SiteHeader({ navigationLinks = defaultNavigationLinks }: SiteHeaderProps) {
   const phone = siteConfig.phones[0];
   return (
     <header id="top" className="wellcar-header">

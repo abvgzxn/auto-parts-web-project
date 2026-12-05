@@ -31,6 +31,7 @@ test("главная страница и основные секции", async (
     await expect(page.getByRole("region", { name: title, exact: true })).toBeVisible();
     await expect(page.locator(`#${id}`)).toHaveText(title);
   }
+  await expect(page.getByRole("link", { name: "Тормозная система", exact: true })).toHaveAttribute("href", "/tormoznaya-sistema/");
 });
 
 test("навигация ведёт к секциям", async ({ page, isMobile }) => {

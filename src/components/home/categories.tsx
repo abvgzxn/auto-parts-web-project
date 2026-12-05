@@ -6,6 +6,7 @@ const categories: Category[] = [
     id: "parts",
     title: "Запчасти для иномарок",
     description: "Фильтры, свечи, ремни, тормозные колодки и детали подвески для распространённых иномарок.",
+    links: [{ href: "/tormoznaya-sistema/", label: "Тормозная система" }],
   },
   {
     id: "oils",
