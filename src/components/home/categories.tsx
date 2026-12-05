@@ -10,6 +10,7 @@ const categories: Category[] = [
       { href: "/tormoznaya-sistema/", label: "Тормозная система" },
       { href: "/podveska/", label: "Подвеска и рулевое управление" },
       { href: "/rashodniki/", label: "Фильтры и расходники" },
+      { href: "/remni-i-roliki/", label: "Ремни и ролики" },
     ],
   },
   {
@@ -27,6 +28,7 @@ const categories: Category[] = [
     id: "equipment",
     title: "Для мототехники и лодочных моторов",
     description: "Масла и расходники для лодочных моторов, мотоциклов, квадроциклов и зимней техники.",
+    links: [{ href: "/akkumulyatory/", label: "Аккумуляторы для мототехники" }],
   },
   {
     id: "garden",

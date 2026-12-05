@@ -72,6 +72,34 @@ const pages = [
       "Термостаты",
     ],
   },
+  {
+    path: "/akkumulyatory/",
+    title: "Аккумуляторы для автомобилей и мототехники в Калязине — Велкар",
+    description:
+      "Аккумуляторы для европейских, японских и китайских автомобилей, квадроциклов и снегоходов. Подбор АКБ в магазине Велкар в Калязине.",
+    h1: "Автомобильные аккумуляторы и АКБ для мототехники в Калязине",
+    products: [
+      "Автомобильные аккумуляторы",
+      "Аккумуляторы для европейских автомобилей",
+      "Аккумуляторы для японских автомобилей",
+      "Аккумуляторы для китайских автомобилей",
+      "Аккумуляторы для квадроциклов и снегоходов",
+    ],
+  },
+  {
+    path: "/remni-i-roliki/",
+    title: "Ремни ГРМ, приводные ремни и ролики в Калязине — Велкар",
+    description:
+      "Комплекты ремней ГРМ, натяжные ролики, клиновые и поликлиновые ремни. Подбор запчастей по автомобилю и VIN в магазине Велкар.",
+    h1: "Ремни ГРМ, приводные ремни и ролики в Калязине",
+    products: [
+      "Ремни ГРМ",
+      "Комплекты ремней ГРМ",
+      "Натяжные ролики ремней ГРМ",
+      "Натяжные ролики приводных ремней",
+      "Клиновые и поликлиновые ремни",
+    ],
+  },
 ] as const;
 
 const pagePaths = pages.map(({ path }) => path);
@@ -152,6 +180,8 @@ test("тематические страницы сохраняют навига�
     ["/masla/", "/rashodniki/"],
     ["/podveska/", "/tormoznaya-sistema/"],
     ["/rashodniki/", "/masla/"],
+    ["/akkumulyatory/", "/rashodniki/"],
+    ["/remni-i-roliki/", "/podveska/"],
   ]);
 
   for (const path of pagePaths) {
@@ -236,11 +266,11 @@ test("неизвестный статический маршрут не стан
   expect(response.status()).toBe(404);
 });
 
-test("sitemap содержит ровно пять индексируемых страниц", async ({ request }) => {
+test("sitemap содержит ровно семь индексируемых страниц", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
   const sitemap = await response.text();
   for (const path of ["/", ...pagePaths]) expect(sitemap).toContain(`https://well-car.ru${path}`);
   expect(sitemap).not.toContain("carousel-preview");
-  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(5);
+  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(7);
 });
