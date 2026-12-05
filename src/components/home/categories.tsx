@@ -23,12 +23,16 @@ const categories: Category[] = [
     id: "chemicals",
     title: "Автохимия",
     description: "Большой выбор автохимии для вашего автомобиля.",
+    links: [{ href: "/avtohimiya/", label: "Автохимия и технические смазки" }],
   },
   {
     id: "equipment",
     title: "Для мототехники и лодочных моторов",
     description: "Масла и расходники для лодочных моторов, мотоциклов, квадроциклов и зимней техники.",
-    links: [{ href: "/akkumulyatory/", label: "Аккумуляторы для мототехники" }],
+    links: [
+      { href: "/akkumulyatory/", label: "Аккумуляторы для мототехники" },
+      { href: "/mototehnika/", label: "Масла и расходники для мототехники" },
+    ],
   },
   {
     id: "garden",
@@ -44,6 +48,10 @@ const categories: Category[] = [
     id: "accessories",
     title: "Инструмент и аксессуары",
     description: "Автоинструмент, автоаксессуары, автосвет, автозвук и автостёкла.",
+    links: [
+      { href: "/avtoaksessuary/", label: "Автоаксессуары" },
+      { href: "/avtosvet/", label: "Автомобильное освещение" },
+    ],
   },
   {
     id: "to-order",

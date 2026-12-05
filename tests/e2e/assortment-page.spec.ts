@@ -100,6 +100,93 @@ const pages = [
       "Клиновые и поликлиновые ремни",
     ],
   },
+  {
+    path: "/avtohimiya/",
+    title: "Автохимия и технические смазки в Калязине — Велкар",
+    description:
+      "Антикор, антигравий, герметики, присадки, очистители, полироли и технические смазки в магазине Велкар в Калязине.",
+    h1: "Автохимия, технические смазки и средства ухода за автомобилем в Калязине",
+    products: [
+      "Антигравий",
+      "Антикор",
+      "Антикоррозионные составы",
+      "Герметики системы охлаждения",
+      "Герметики прокладок",
+      "Герметики для устранения течи радиатора",
+      "Полироли кузова",
+      "Полироли торпеды",
+      "Присадки в двигатель",
+      "Присадки в МКПП",
+      "Присадки в АКПП",
+      "Промывочное масло",
+      "Пенные очистители двигателя",
+      "Пенные очистители салона",
+      "Очистители инжектора",
+      "Очистители топливной системы",
+      "Очистители кондиционера",
+      "Проникающие смазки",
+      "Жидкий ключ",
+      "Смазки для крестовин",
+      "Смазки для подшипников",
+      "Литиевые смазки",
+      "Литол",
+      "Медные смазки",
+      "Силиконовые смазки",
+      "Смазки ШРУС",
+      "Смазки для суппортов",
+      "Быстрый старт",
+      "Размораживатели замков",
+      "Автошампуни",
+    ],
+  },
+  {
+    path: "/avtosvet/",
+    title: "Автомобильные лампы и автосвет в Калязине — Велкар",
+    description:
+      "Галогенные и светодиодные автомобильные лампы, комплекты ламп головного света, габаритные и салонные лампы в магазине Велкар.",
+    h1: "Автомобильные лампы и автосвет в Калязине",
+    products: [
+      "Галогенные лампы",
+      "Светодиодные лампы",
+      "Комплекты светодиодных ламп головного света",
+      "Габаритные лампы",
+      "Салонные лампы",
+    ],
+  },
+  {
+    path: "/avtoaksessuary/",
+    title: "Автоаксессуары и щётки стеклоочистителя в Калязине — Велкар",
+    description:
+      "Щётки стеклоочистителя, щётки для снега со скребком, щётки и губки для мойки автомобиля в магазине Велкар в Калязине.",
+    h1: "Автоаксессуары и щётки стеклоочистителя в Калязине",
+    products: [
+      "Щётки стеклоочистителя",
+      "Щётки для снега со скребком",
+      "Щётки для мытья автомобиля",
+      "Губки для мытья автомобиля",
+    ],
+  },
+  {
+    path: "/mototehnika/",
+    title: "Масла и расходники для мототехники и лодочных моторов — Велкар",
+    description:
+      "Свечи зажигания, масляные фильтры, масла и смазки для мототехники, квадроциклов, снегоходов и лодочных моторов в Калязине.",
+    h1: "Масла, свечи и расходники для мототехники и лодочных моторов в Калязине",
+    products: [
+      "Свечи зажигания для мототехники",
+      "Свечи зажигания для лодочных моторов",
+      "Свечи зажигания для квадроциклов",
+      "Свечи зажигания для снегоходов",
+      "Масляные фильтры для лодочных моторов",
+      "Масляные фильтры для снегоходов",
+      "Масляные фильтры для квадроциклов",
+      "Масла для лодочных моторов",
+      "Масла для квадроциклов",
+      "Масла для снегоходов",
+      "Смазки для лодочных моторов",
+      "Смазки для снегоходов",
+    ],
+  },
 ] as const;
 
 const pagePaths = pages.map(({ path }) => path);
@@ -175,13 +262,17 @@ test("главная сохраняет общие metadata и ведёт на �
 });
 
 test("тематические страницы сохраняют навигацию, контакты и полезные related links", async ({ page, isMobile }) => {
-  const expectedRelated = new Map([
-    ["/tormoznaya-sistema/", "/podveska/"],
-    ["/masla/", "/rashodniki/"],
-    ["/podveska/", "/tormoznaya-sistema/"],
-    ["/rashodniki/", "/masla/"],
-    ["/akkumulyatory/", "/rashodniki/"],
-    ["/remni-i-roliki/", "/podveska/"],
+  const expectedRelated = new Map<string, readonly string[]>([
+    ["/tormoznaya-sistema/", ["/podveska/"]],
+    ["/masla/", ["/rashodniki/"]],
+    ["/podveska/", ["/tormoznaya-sistema/"]],
+    ["/rashodniki/", ["/masla/"]],
+    ["/akkumulyatory/", ["/rashodniki/"]],
+    ["/remni-i-roliki/", ["/podveska/"]],
+    ["/avtohimiya/", ["/avtoaksessuary/"]],
+    ["/avtosvet/", ["/avtoaksessuary/"]],
+    ["/avtoaksessuary/", ["/avtohimiya/"]],
+    ["/mototehnika/", ["/masla/", "/akkumulyatory/", "/rashodniki/"]],
   ]);
 
   for (const path of pagePaths) {
@@ -200,7 +291,9 @@ test("тематические страницы сохраняют навига�
     if (isMobile) await menu.click();
     await expect(navigation.getByRole("link", { name: "Подбор", exact: true })).toHaveAttribute("href", "#selection");
     await expect(navigation.getByRole("link", { name: "Контакты", exact: true })).toHaveAttribute("href", "#contacts");
-    await expect(page.locator(`a[href="${expectedRelated.get(path)}"]`)).toBeVisible();
+    for (const relatedPath of expectedRelated.get(path) ?? []) {
+      await expect(page.locator(`a[href="${relatedPath}"]`)).toBeVisible();
+    }
     if (isMobile) {
       await menu.click();
       await expect(navigation).toBeHidden();
@@ -266,11 +359,11 @@ test("неизвестный статический маршрут не стан
   expect(response.status()).toBe(404);
 });
 
-test("sitemap содержит ровно семь индексируемых страниц", async ({ request }) => {
+test("sitemap содержит ровно одиннадцать индексируемых страниц", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
   const sitemap = await response.text();
   for (const path of ["/", ...pagePaths]) expect(sitemap).toContain(`https://well-car.ru${path}`);
   expect(sitemap).not.toContain("carousel-preview");
-  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(7);
+  expect((sitemap.match(/<loc>/g) ?? []).length).toBe(11);
 });
