@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { siteConfig } from "@/lib/site-config";
+import TrackedMapLink from "@/components/ui/tracked-map-link";
 
 type MobileNavigationProps = {
   links: readonly { href: string; label: string }[];
@@ -54,7 +55,7 @@ const closeMenuAndRestoreFocus = () => {
           <div className="header-menu-phones">
             {siteConfig.phones.map(({ label, href }) => <a key={href} href={href}>{label}</a>)}
           </div>
-          <a className="header-map-link" href={siteConfig.mapsUrl} target="_blank" rel="noopener noreferrer">Открыть в Яндекс Картах</a>
+           <TrackedMapLink className="header-map-link" href={siteConfig.mapsUrl}>Открыть в Яндекс Картах</TrackedMapLink>
         </div>
       </div>
     </details>
