@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import AssortmentPage from "@/components/assortment/assortment-page";
 import { assortmentPages, getAssortmentPage } from "@/data/assortment-pages";
+import { openGraphDefaults, twitterDefaults } from "@/lib/site-metadata";
 
 export const dynamicParams = false;
 
@@ -27,13 +28,13 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
       canonical: `/${page.slug}/`,
     },
     openGraph: {
+      ...openGraphDefaults,
       title: page.title,
       description: page.description,
       url: `/${page.slug}/`,
-      type: "website",
     },
     twitter: {
-      card: "summary_large_image",
+      ...twitterDefaults,
       title: page.title,
       description: page.description,
     },

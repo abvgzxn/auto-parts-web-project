@@ -6,6 +6,7 @@ import Contacts from "@/components/home/contacts";
 import Selection from "@/components/home/selection";
 import MaxLink from "@/components/ui/max-link";
 import SiteHeader from "@/components/site-header";
+import SkipLink from "@/components/ui/skip-link";
 import { getAssortmentPage } from "@/data/assortment-pages";
 import { siteConfig } from "@/lib/site-config";
 import type { AssortmentPage as AssortmentPageData } from "@/types/assortment-page";
@@ -29,8 +30,9 @@ export default function AssortmentPage({ page }: AssortmentPageProps) {
 
   return (
     <>
+      <SkipLink />
       <SiteHeader navigationLinks={internalNavigation} />
-      <main className="min-h-screen bg-background">
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background">
         <div className="site-container flex flex-col gap-12 py-8 md:gap-16 md:py-10">
           <Breadcrumbs current={page.directionName} />
 

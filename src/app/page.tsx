@@ -7,6 +7,7 @@ import Oils from "@/components/home/oils";
 import Selection from "@/components/home/selection";
 import AboutStore from "@/components/home/about-store";
 import Contacts from "@/components/home/contacts";
+import SkipLink from "@/components/ui/skip-link";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -45,12 +46,7 @@ export default function Home() {
 
   return (
     <>
-      <a
-        href="#main-content"
-        className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:top-4 focus-visible:left-4 focus-visible:z-50 focus-visible:rounded-lg focus-visible:bg-white focus-visible:px-4 focus-visible:py-3 focus-visible:font-semibold focus-visible:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-navy"
-      >
-        Перейти к содержимому
-      </a>
+      <SkipLink />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
