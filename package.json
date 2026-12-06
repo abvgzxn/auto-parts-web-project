@@ -6,6 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "prebuild": "node scripts/prepare-content.mjs",
+    "build:identity": "node scripts/write-build-identity.mjs",
+    "content:ingest": "node scripts/ingest-content.mjs",
+    "content:test": "node --test scripts/test-content-ingestion.mjs",
     "serve:static": "python3 -m http.server 3000 --directory out",
     "start": "next start",
     "lint": "eslint",
@@ -28,6 +31,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.0",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
