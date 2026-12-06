@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "prebuild": "node scripts/prepare-content.mjs",
     "serve:static": "python3 -m http.server 3000 --directory out",
     "start": "next start",
     "lint": "eslint",
+    "pretypecheck": "node scripts/prepare-content.mjs",
     "typecheck": "tsc --noEmit --incremental false",
     "test:e2e": "playwright test",
     "test:smoke": "playwright test --config=playwright.smoke.config.ts",
