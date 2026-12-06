@@ -71,8 +71,10 @@ class BegetScriptTests(unittest.TestCase):
 
     def test_successful_publication_and_rollback(self):
         (self.web_root / "index.html").write_text("old")
+        (self.web_root / ".wellcar-manifest.sha256").write_text("old-manifest\n")
         self.activate()
         self.assertEqual((self.web_root / "index.html").read_text(), "new")
+        self.assertNotEqual((self.web_root / ".wellcar-manifest.sha256").read_text(), "old-manifest\n")
         rollback = subprocess.run(
             ["bash", str(REMOTE), str(self.web_root), str(self.home / ".wellcar"), "rollback", "release-1"],
             env=self.script_env,
@@ -81,6 +83,7 @@ class BegetScriptTests(unittest.TestCase):
         )
         self.assertEqual(rollback.returncode, 0, rollback.stderr)
         self.assertEqual((self.web_root / "index.html").read_text(), "old")
+        self.assertEqual((self.web_root / ".wellcar-manifest.sha256").read_text(), "old-manifest\n")
 
     def test_staging_manifest_rejects_missing_or_corrupt_file(self):
         self.prepare_release("release-1")

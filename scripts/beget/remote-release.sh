@@ -116,6 +116,11 @@ restore_backup() {
   [[ -d "$BACKUP" && ! -L "$BACKUP" && -f "$BACKUP_META" && ! -L "$BACKUP_META" ]] || return 1
   grep -qx "deploy_id=$RELEASE_ID" "$BACKUP_META" || return 1
   safe_sync "$BACKUP/" "$WEB_ROOT/"
+  if [[ -f "$BACKUP/$MANIFEST" ]]; then
+    cp -p -- "$BACKUP/$MANIFEST" "$WEB_ROOT/$MANIFEST"
+  else
+    rm -f -- "$WEB_ROOT/$MANIFEST"
+  fi
   local previous_id previous_sha
   previous_id=$(sed -n 's/^previous_deploy_id=//p' "$BACKUP_META")
   previous_sha=$(sed -n 's/^previous_commit_sha=//p' "$BACKUP_META")
@@ -201,6 +206,11 @@ fi
 [[ ! -e "$BACKUP" && ! -L "$BACKUP" && ! -e "$BACKUP_META" && ! -L "$BACKUP_META" ]] || die "backup already exists"
 (umask 077 && mkdir "$BACKUP")
 safe_sync "$WEB_ROOT/" "$BACKUP/"
+if [[ -f "$WEB_ROOT/$MANIFEST" ]]; then
+  cp -p -- "$WEB_ROOT/$MANIFEST" "$BACKUP/$MANIFEST"
+else
+  rm -f -- "$BACKUP/$MANIFEST"
+fi
 if [[ -d "$WEB_ROOT/_next/static" ]]; then
   (cd -- "$WEB_ROOT" && find ./_next/static -type f -print | sort) > "$BACKUP/.wellcar-next-resources"
 fi
@@ -233,6 +243,7 @@ if ! publish_resources || ! publish_documents || ! safe_sync "$STAGING/" "$WEB_R
   restore_backup || printf 'Backup restore failed; manual intervention required\n' >&2
   exit 1
 fi
+cp -p -- "$STAGING/$MANIFEST" "$WEB_ROOT/$MANIFEST"
 
 find "$STATE_DIR/backups" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
   sort -nr | tail -n +$((MAX_BACKUPS + 1)) | cut -d' ' -f2- |
