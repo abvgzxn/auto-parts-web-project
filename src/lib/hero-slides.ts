@@ -1,21 +1,24 @@
 import type { HeroSlide } from "@/types/hero-slide";
 import { siteConfig } from "@/lib/site-config";
+import heroBannerContent from "../../content/generated/hero/banner.json";
+
+const editableHeroBanner = {
+  id: "batteries",
+  eyebrow: "Аккумуляторы в ВЕЛКАР",
+  title: heroBannerContent.title,
+  accent: "Для легковых автомобилей и мототехники",
+  description: heroBannerContent.description,
+  imageSrc: heroBannerContent.desktopImage,
+  mobileImageSrc: heroBannerContent.mobileImage,
+  mobileImageWidth: 640,
+  mobileImageHeight: 360,
+  imageAlt: heroBannerContent.imageAlt,
+  ctaLabel: "Уточнить наличие в MAX",
+  ctaHref: siteConfig.maxUrl,
+} satisfies HeroSlide;
 
 export const heroSlides: HeroSlide[] = [
-  {
-    id: "batteries",
-    eyebrow: "Аккумуляторы в ВЕЛКАР",
-    title: "Автомобильные аккумуляторы",
-    accent: "Для легковых автомобилей и мототехники",
-    description: "Аккумуляторы для всех моделей легковых автомобилей, а также для квадроциклов и снегоходов",
-    imageSrc: "/images/hero/batteries-banner.webp",
-    mobileImageSrc: "/images/hero/batteries-mobile-v2.webp",
-    mobileImageWidth: 640,
-    mobileImageHeight: 360,
-    imageAlt: "Красные автомобильные аккумуляторы FB",
-    ctaLabel: "Уточнить наличие в MAX",
-    ctaHref: siteConfig.maxUrl,
-  },
+  editableHeroBanner,
   {
     id: "wiper-blades",
     eyebrow: "Щётки в ВЕЛКАР",

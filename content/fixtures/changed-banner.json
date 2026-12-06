@@ -1,0 +1,7 @@
+{
+  "title": "Новый баннер CMS",
+  "description": "Проверяем воспроизводимую сборку с изменённым контентом",
+  "desktopImage": "/images/hero/fixture-desktop.webp",
+  "mobileImage": "/images/hero/fixture-mobile.webp",
+  "imageAlt": "Тестовое изображение аккумуляторов"
+}

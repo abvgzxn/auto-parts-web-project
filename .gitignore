@@ -23,6 +23,17 @@ __pycache__/
 # next.js
 /.next/
 /out/
+/public/wellcar-build.json
+/content/generated/
+/content/hero/
+/public/images/hero/cms/
+/public/images/hero/poc/
+/public/admin/
+/content-repository/
+/staging/
+/output/
+/reviews/
+/.playwright-cli/
 
 # production
 /build/
@@ -46,3 +57,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Decap OAuth private runtime files
+/oauth/private/
+/oauth/vendor/
+/oauth/*.env

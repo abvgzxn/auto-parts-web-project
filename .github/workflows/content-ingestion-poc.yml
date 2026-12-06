@@ -1,0 +1,135 @@
+name: Content ingestion PoC
+
+on:
+  push:
+    branches:
+      - poc/decap-cms-banner
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-private-content:
+    name: Validate private content build
+    if: github.ref == 'refs/heads/poc/decap-cms-banner'
+    environment: content-ingestion-poc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout trusted repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Verify clean trusted source checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install trusted dependencies
+        run: npm ci
+
+      - name: Resolve private content commit
+        id: content-ref
+        env:
+          GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+        run: |
+          content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
+          [[ "$content_sha" =~ ^[0-9a-f]{40}$ ]]
+          printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private content repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: abvgzxn/wellcar-content
+          ref: ${{ steps.content-ref.outputs.sha }}
+          path: content-repository
+          token: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify content checkout identity
+        env:
+          EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        run: |
+          actual_content_sha="$(git -C content-repository rev-parse HEAD)"
+          test "$actual_content_sha" = "$EXPECTED_CONTENT_SHA"
+          [[ "$actual_content_sha" =~ ^[0-9a-f]{40}$ ]]
+          test -z "$(git -C content-repository status --porcelain --untracked-files=all)"
+
+      - name: Ingest validated content without executing it
+        run: node scripts/ingest-content.mjs "$GITHUB_WORKSPACE/content-repository" "$GITHUB_WORKSPACE"
+
+      - name: Verify trusted source remained unchanged after ingestion
+        run: |
+          test -z "$(git diff --name-only)"
+          test -z "$(git diff --cached --name-only)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Write build identity
+        env:
+          CONTENT_SOURCE_ROOT: ${{ github.workspace }}/content-repository
+          SOURCE_COMMIT_SHA: ${{ github.sha }}
+          CONTENT_COMMIT_SHA: ${{ steps.content-ref.outputs.sha }}
+          SOURCE_STATE: clean-at-checkout-plus-validated-generated-content
+          WELLCAR_CONTENT_MODE: cms
+        run: node scripts/write-build-identity.mjs
+
+      - name: Validate build identity before build
+        env:
+          EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const identity = JSON.parse(await readFile("public/wellcar-build.json", "utf8"));
+          const sha = /^[0-9a-f]{40}$/;
+          if (identity.sourceCommitSha !== process.env.GITHUB_SHA) throw new Error("source provenance mismatch");
+          if (!sha.test(identity.sourceCommitSha) || identity.contentCommitSha !== process.env.EXPECTED_CONTENT_SHA || !sha.test(identity.contentCommitSha)) throw new Error("content provenance mismatch");
+          if (identity.validatorVersion !== "1.0.0" || identity.provenance !== "verified" || identity.sourceState !== "clean-at-checkout-plus-validated-generated-content") throw new Error("invalid build provenance");
+          if (Number.isNaN(Date.parse(identity.buildTimestamp))) throw new Error("invalid build timestamp");
+          NODE
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript
+        env:
+          WELLCAR_CONTENT_MODE: cms
+        run: npm run typecheck
+
+      - name: Content validator tests
+        run: npm run content:test
+
+      - name: Static export build
+        env:
+          WELLCAR_CONTENT_MODE: cms
+        run: npm run build
+
+      - name: Validate static output and SEO routes
+        run: |
+          test -f out/index.html
+          test -f out/robots.txt
+          test -f out/sitemap.xml
+          test -f out/wellcar-build.json
+          test "$(find out -name 'index.html' | wc -l)" -ge 11
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E against static export
+        run: npm run test:e2e
+
+      - name: Create and verify static manifest
+        run: |
+          (cd out && find . -type f ! -name .wellcar-manifest.sha256 -print | sort | while IFS= read -r file; do sha256sum "$file"; done) > out/.wellcar-manifest.sha256
+          (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
+          grep -q '^\([0-9a-f]\{64\}\)  \./wellcar-build.json$' out/.wellcar-manifest.sha256

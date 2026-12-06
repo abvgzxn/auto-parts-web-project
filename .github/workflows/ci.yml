@@ -9,6 +9,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      cms_mode:
+        description: "Build mode for a trusted main-branch run"
+        required: true
+        default: baseline
+        type: choice
+        options:
+          - baseline
+          - cms
+      approved_content_sha:
+        description: "Approved wellcar-content commit SHA (required for cms mode)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -16,6 +29,7 @@ permissions:
 jobs:
   checks:
     name: Lint, build and E2E
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
 
@@ -82,10 +96,192 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  cms-checks:
+    name: Trusted CMS lint, build and E2E
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+    environment: content-ingestion-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout trusted repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Verify clean trusted source checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install trusted dependencies
+        run: npm ci
+
+      - name: Resolve approved private content commit
+        id: content-ref
+        env:
+          GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+          APPROVED_CONTENT_SHA: ${{ inputs.approved_content_sha }}
+        run: |
+          [[ "$APPROVED_CONTENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
+          [[ "$content_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$content_sha" = "$APPROVED_CONTENT_SHA"
+          printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private content at approved SHA
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: abvgzxn/wellcar-content
+          ref: ${{ steps.content-ref.outputs.sha }}
+          path: content-repository
+          token: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify private content checkout identity
+        env:
+          EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        run: |
+          actual_content_sha="$(git -C content-repository rev-parse HEAD)"
+          test "$actual_content_sha" = "$EXPECTED_CONTENT_SHA"
+          [[ "$actual_content_sha" =~ ^[0-9a-f]{40}$ ]]
+          test -z "$(git -C content-repository status --porcelain --untracked-files=all)"
+
+      - name: Ingest validated content without executing it
+        run: node scripts/ingest-content.mjs "$GITHUB_WORKSPACE/content-repository" "$GITHUB_WORKSPACE"
+
+      - name: Verify trusted source remained unchanged after ingestion
+        run: |
+          test -z "$(git diff --name-only)"
+          test -z "$(git diff --cached --name-only)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Write verified build identity
+        env:
+          CONTENT_SOURCE_ROOT: ${{ github.workspace }}/content-repository
+          SOURCE_COMMIT_SHA: ${{ github.sha }}
+          CONTENT_COMMIT_SHA: ${{ steps.content-ref.outputs.sha }}
+          SOURCE_STATE: clean-at-checkout-plus-validated-generated-content
+          WELLCAR_CONTENT_MODE: cms
+          GITHUB_ACTIONS: "true"
+        run: node scripts/write-build-identity.mjs
+
+      - name: Validate build identity before build
+        env:
+          EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const identity = JSON.parse(await readFile("public/wellcar-build.json", "utf8"));
+          const sha = /^[0-9a-f]{40}$/;
+          if (identity.sourceCommitSha !== process.env.GITHUB_SHA) throw new Error("source provenance mismatch");
+          if (!sha.test(identity.sourceCommitSha) || identity.contentCommitSha !== process.env.EXPECTED_CONTENT_SHA || !sha.test(identity.contentCommitSha)) throw new Error("content provenance mismatch");
+          if (identity.validatorVersion !== "1.0.0" || identity.provenance !== "verified" || identity.sourceState !== "clean-at-checkout-plus-validated-generated-content") throw new Error("invalid build provenance");
+          if (Number.isNaN(Date.parse(identity.buildTimestamp))) throw new Error("invalid build timestamp");
+          NODE
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript
+        env:
+          WELLCAR_CONTENT_MODE: cms
+        run: npm run typecheck
+
+      - name: Content validator tests
+        run: npm run content:test
+
+      - name: Validate Beget scripts
+        run: bash -n scripts/beget/deploy.sh scripts/beget/rollback.sh scripts/beget/remote-release.sh
+
+      - name: Test Beget deploy and rollback paths
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/beget/test_scripts.py
+
+      - name: Static export build
+        env:
+          WELLCAR_CONTENT_MODE: cms
+        run: npm run build
+
+      - name: Validate static export
+        run: |
+          test -f out/index.html
+          test -f out/robots.txt
+          test -f out/sitemap.xml
+          test -f out/wellcar-build.json
+          test -z "$(find out -type f -name '.*' ! -name '.wellcar-manifest.sha256' -print -quit)"
+          test "$(find out -name 'index.html' | wc -l)" -ge 11
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E against static export
+        run: npm run test:e2e
+
+      - name: Create static artifact manifest
+        run: |
+          (cd out && find . -type f ! -name .wellcar-manifest.sha256 -print | sort | while IFS= read -r file; do sha256sum "$file"; done) > out/.wellcar-manifest.sha256
+          (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
+          grep -q '^\([0-9a-f]\{64\}\)  \./wellcar-build.json$' out/.wellcar-manifest.sha256
+
+      - name: Upload verified static build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wellcar-static-${{ github.sha }}
+          path: out/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  cms-freshness:
+    name: Recheck CMS identity before deploy
+    needs: cms-checks
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+    environment: content-ingestion-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      content_sha: ${{ steps.verify.outputs.content_sha }}
+
+    steps:
+      - name: Download verified static build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wellcar-static-${{ github.sha }}
+          path: out
+
+      - name: Resolve current private content commit
+        id: verify
+        env:
+          GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+          APPROVED_CONTENT_SHA: ${{ inputs.approved_content_sha }}
+          CONTENT_SHA: ${{ inputs.approved_content_sha }}
+        run: |
+          content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
+          [[ "$content_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$content_sha" = "$APPROVED_CONTENT_SHA"
+          test -f out/.wellcar-manifest.sha256
+          (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const identity = JSON.parse(await readFile("out/wellcar-build.json", "utf8"));
+          if (identity.sourceCommitSha !== process.env.GITHUB_SHA) throw new Error("source provenance mismatch");
+          if (identity.contentCommitSha !== process.env.CONTENT_SHA) throw new Error("content provenance mismatch");
+          if (identity.provenance !== "verified") throw new Error("unverified build provenance");
+          NODE
+          printf 'content_sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy static export to Beget
-    needs: checks
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [checks, cms-checks, cms-freshness]
+    if: ${{ always() && github.ref == 'refs/heads/main' && ((needs.checks.result == 'success' && needs.cms-checks.result == 'skipped' && needs.cms-freshness.result == 'skipped') || (needs.checks.result == 'skipped' && needs.cms-checks.result == 'success' && needs.cms-freshness.result == 'success')) }}
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -109,6 +305,19 @@ jobs:
           test -f out/.wellcar-manifest.sha256
           test -z "$(find out -type f -name '.*' ! -name '.wellcar-manifest.sha256' -print -quit)"
           (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
+
+      - name: Validate CMS artifact identity
+        if: github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+        env:
+          EXPECTED_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const identity = JSON.parse(await readFile("out/wellcar-build.json", "utf8"));
+          if (identity.sourceCommitSha !== process.env.GITHUB_SHA) throw new Error("source provenance mismatch");
+          if (identity.contentCommitSha !== process.env.EXPECTED_CONTENT_SHA) throw new Error("content provenance mismatch");
+          if (identity.provenance !== "verified") throw new Error("unverified build provenance");
+          NODE
 
       - name: Setup Node.js for smoke tests
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -172,10 +381,21 @@ jobs:
           BEGET_WEB_ROOT: ${{ vars.BEGET_WEB_ROOT }}
           DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}
           COMMIT_SHA: ${{ github.sha }}
+          SOURCE_COMMIT_SHA: ${{ github.sha }}
+          CONTENT_COMMIT_SHA: ${{ needs.cms-freshness.outputs.content_sha || 'none' }}
         run: |
-          bash scripts/beget/deploy.sh out
-          echo "published=true" >> "$GITHUB_OUTPUT"
-          echo "backup_id=$DEPLOY_ID" >> "$GITHUB_OUTPUT"
+          set +e
+          deploy_output="$(bash scripts/beget/deploy.sh out 2>&1)"
+          deploy_status=$?
+          set -e
+          printf '%s\n' "$deploy_output"
+          [[ "$deploy_status" -eq 0 ]] || exit "$deploy_status"
+          if grep -q '^Skipped already-published ' <<<"$deploy_output"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "backup_id=$DEPLOY_ID" >> "$GITHUB_OUTPUT"
+          fi
         id: publish
 
       - name: Production smoke tests
@@ -194,7 +414,8 @@ jobs:
           BACKUP_ID: ${{ steps.publish.outputs.backup_id }}
           EXPECTED_ACTIVE_ID: ${{ steps.publish.outputs.backup_id }}
           EXPECTED_ACTIVE_SHA: ${{ github.sha }}
-        run: bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA"
+          EXPECTED_ACTIVE_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha || 'none' }}
+        run: bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA" "$EXPECTED_ACTIVE_CONTENT_SHA"
 
       - name: Smoke tests after automatic rollback
         if: ${{ always() && steps.auto_rollback.outcome == 'success' }}

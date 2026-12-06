@@ -1,0 +1,7 @@
+{
+  "title": "Тестовый баннер",
+  "description": "Аккумуляторы для легковых автомобилей и мототехники",
+  "desktopImage": "/images/hero/fixture-desktop.webp",
+  "mobileImage": "/images/hero/fixture-mobile.webp",
+  "imageAlt": "Красные автомобильные аккумуляторы"
+}
