@@ -3,6 +3,7 @@ import BrandLogo from "@/components/ui/brand-logo";
 import MaxLink from "@/components/ui/max-link";
 import MobileNavigation from "@/components/mobile-navigation";
 import { siteConfig } from "@/lib/site-config";
+import TrackedMapLink from "@/components/ui/tracked-map-link";
 
 const defaultNavigationLinks = [
   { href: "#assortment", label: "Ассортимент" },
@@ -28,9 +29,9 @@ export default function SiteHeader({ navigationLinks = defaultNavigationLinks }:
               <span key={days}>{days} {hours}</span>
             ))}
           </div>
-          <a href={siteConfig.mapsUrl} target="_blank" rel="noopener noreferrer">
-            Открыть в Яндекс Картах
-          </a>
+           <TrackedMapLink href={siteConfig.mapsUrl}>
+             Открыть в Яндекс Картах
+           </TrackedMapLink>
         </div>
       </div>
       <div className="site-container header-main">

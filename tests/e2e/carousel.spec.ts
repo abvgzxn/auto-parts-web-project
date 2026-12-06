@@ -456,6 +456,7 @@ test("controls: безопасные области, Tab, размеры и сн
 });
 
 test("мобильные ghost controls: центрирование и непересекающиеся области нажатия", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("wellcar-analytics-consent", "denied"));
   await page.goto("/");
   await page.locator(".hero-pause").focus();
   for (const width of [320, 375, 390, 430]) {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import MaxLink from "@/components/ui/max-link";
 import { siteConfig } from "@/lib/site-config";
+import AnalyticsSettingsButton from "@/components/ui/analytics-settings-button";
 
 export default function SiteFooter() {
   const rating = siteConfig.yandexRating;
@@ -85,9 +86,12 @@ export default function SiteFooter() {
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/20 py-5 text-sm text-brand-gray md:mt-12">
           <p className="leading-6">© {new Date().getFullYear()} {siteConfig.name}. Все права защищены.</p>
-          <a href="#top" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-white underline-offset-4 hover:underline">
-            Наверх <span aria-hidden="true">↑</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <a href="#top" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-white underline-offset-4 hover:underline">
+              Наверх <span aria-hidden="true">↑</span>
+            </a>
+            <AnalyticsSettingsButton />
+          </div>
         </div>
       </div>
     </footer>

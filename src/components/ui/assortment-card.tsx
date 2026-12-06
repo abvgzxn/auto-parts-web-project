@@ -1,15 +1,18 @@
+import type { Ref } from "react";
 import type { Category } from "@/types/category";
 import Link from "next/link";
 
 type AssortmentCardProps = {
   category: Category;
+  articleRef?: Ref<HTMLElement>;
 };
 
 export default function AssortmentCard({
-  category
+  category,
+  articleRef,
 }: AssortmentCardProps) {
   return (
-    <article className="rounded-xl border border-border bg-surface p-6">
+    <article ref={articleRef} className="rounded-xl border border-border bg-surface p-6">
       <h3 className="text-xl font-semibold text-brand-navy">
         {category.title}
       </h3>
