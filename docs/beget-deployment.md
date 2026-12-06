@@ -157,3 +157,79 @@ Beget Blog полностью заменил прежнюю VPS-инфрастр
 
 Не удаляйте действующие `BEGET_SSH_KEY` и `BEGET_KNOWN_HOSTS`. Секреты и
 Variables не изменяются этим репозиторием автоматически.
+
+## Controlled CMS publication
+
+The normal baseline behavior remains the default for pull requests, feature
+branches, main pushes, and ordinary manual runs. CMS mode is available only from
+`main` through a manual `workflow_dispatch` with:
+
+```text
+cms_mode=cms
+approved_content_sha=<40-character SHA from wellcar-content/main>
+```
+
+The CMS checks job uses the `content-ingestion-production` Environment, which is
+restricted to `main` and contains only the read-only
+`WELLCAR_CONTENT_READ_TOKEN`. It checks out `wellcar-content` by the exact
+approved SHA with persisted credentials disabled, validates and ingests the
+content, writes verified source/content provenance, and runs the same lint,
+typecheck, Beget, build, manifest, and E2E checks as the trusted PoC.
+
+The `production` Environment remains the only job with Beget deployment
+credentials. A final freshness job resolves `wellcar-content/main` again,
+compares it with the approved SHA and artifact identity, and verifies the
+manifest before the production deploy job starts. The deploy job then uses the
+existing production concurrency, backup, manifest, smoke-test, and protected
+rollback path. It does not accept CMS content from a PoC branch.
+
+The final freshness check and remote publication are not an atomic transaction.
+If `wellcar-content/main` changes after the last GitHub API check, the release
+may still be published with the already-approved SHA. This bounded race window
+is documented rather than hidden; the next controlled run must use the new
+approved SHA. The remote lock still prevents concurrent releases and stale
+rollback over a newer active release.
+
+### First publication checklist
+
+Before the first CMS run, restore the approved banner in the private
+`wellcar-content` repository. Confirm the title, description, alt text, and
+both referenced image paths against the current production banner. Remove the
+test title and test images; do not use the test commit as an approved SHA.
+
+The source file is `content/hero/banner.json` and must contain exactly these
+fields:
+
+```text
+title
+description
+desktopImage
+mobileImage
+imageAlt
+```
+
+The current tracked production baseline is the comparison reference:
+
+```text
+title: Автомобильные аккумуляторы
+description: Аккумуляторы для всех моделей легковых автомобилей, а также для квадроциклов и снегоходов
+desktopImage: /images/hero/batteries-banner.webp
+mobileImage: /images/hero/batteries-mobile-v2.webp
+imageAlt: Красные автомобильные аккумуляторы FB
+```
+
+The approved private content must reference the agreed production images under
+`public/images/hero/`. The validator then copies only the referenced files into
+the generated CMS namespace; it must not include the PoC fixture names or the
+test title.
+
+The approved content SHA must be recorded separately and supplied as
+`approved_content_sha`. If `wellcar-content/main` changes after approval, the
+workflow refuses to publish. The production deploy itself creates the backup;
+the release is not accepted until production smoke tests and the post-publish
+manifest check pass.
+
+The static artifact contains only the intended public export. It must not
+contain `content-repository/`, private repository metadata, credentials,
+development admin configuration, or test-only CMS payload. Logs must contain
+SHA and status information only, never private JSON or image contents.

@@ -8,25 +8,36 @@ RELEASE_ID="${4:-}"
 COMMIT_SHA="${5:-}"
 EXPECTED_ACTIVE_ID="${6:-}"
 EXPECTED_ACTIVE_SHA="${7:-}"
+SOURCE_COMMIT_SHA="${8:-$COMMIT_SHA}"
+CONTENT_COMMIT_SHA="${9:-none}"
+EXPECTED_ACTIVE_CONTENT_SHA="${10:-}"
 MAX_BACKUPS=5
 MANIFEST=.wellcar-manifest.sha256
 
 die() { printf 'Beget release error: %s\n' "$1" >&2; exit 1; }
 valid_id() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; }
 valid_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+valid_content_sha() { [[ "$1" == none || "$1" =~ ^[0-9a-f]{40}$ ]]; }
 
 [[ "$WEB_ROOT" =~ ^/home/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){0,2}/well-car\.ru/public_html$ ]] || die "invalid public root"
 [[ "$STATE_DIR" == "$HOME/.wellcar" ]] || die "invalid state directory"
-[[ "$ACTION" == preflight || "$ACTION" == prepare || "$ACTION" == activate || "$ACTION" == status || "$ACTION" == rollback ]] || die "unknown action"
+[[ "$ACTION" == preflight || "$ACTION" == check || "$ACTION" == prepare || "$ACTION" == activate || "$ACTION" == status || "$ACTION" == rollback ]] || die "unknown action"
+
+if [[ "$ACTION" == check ]]; then
+  SOURCE_COMMIT_SHA="$RELEASE_ID"
+  CONTENT_COMMIT_SHA="${COMMIT_SHA:-none}"
+fi
 
 if [[ "$ACTION" != preflight ]]; then
-  valid_id "$RELEASE_ID" || die "invalid release id"
+  if [[ "$ACTION" != check ]]; then valid_id "$RELEASE_ID" || die "invalid release id"; fi
 fi
-if [[ "$ACTION" == prepare || "$ACTION" == activate || "$ACTION" == status ]]; then
-  valid_sha "$COMMIT_SHA" || die "invalid commit sha"
+if [[ "$ACTION" == check || "$ACTION" == prepare || "$ACTION" == activate || "$ACTION" == status ]]; then
+  valid_sha "$SOURCE_COMMIT_SHA" || die "invalid source commit sha"
+  valid_content_sha "$CONTENT_COMMIT_SHA" || die "invalid content commit sha"
 fi
 if [[ -n "$EXPECTED_ACTIVE_ID" ]]; then valid_id "$EXPECTED_ACTIVE_ID" || die "invalid expected active id"; fi
 if [[ -n "$EXPECTED_ACTIVE_SHA" ]]; then valid_sha "$EXPECTED_ACTIVE_SHA" || die "invalid expected active sha"; fi
+if [[ -n "$EXPECTED_ACTIVE_CONTENT_SHA" ]]; then valid_content_sha "$EXPECTED_ACTIVE_CONTENT_SHA" || die "invalid expected active content sha"; fi
 
 if [[ -d "$WEB_ROOT" ]]; then
   [[ ! -L "$WEB_ROOT" ]] || die "web root must be a real directory"
@@ -96,7 +107,7 @@ active_value() {
 write_active() {
   local temp="$ACTIVE_FILE.tmp.$$"
   [[ ! -L "$ACTIVE_FILE" ]] || die "active release file must not be a symlink"
-  printf 'deploy_id=%s\ncommit_sha=%s\n' "$1" "$2" > "$temp"
+  printf 'deploy_id=%s\ncommit_sha=%s\nsource_commit_sha=%s\ncontent_commit_sha=%s\n' "$1" "$2" "$2" "$3" > "$temp"
   chmod 600 "$temp"
   mv -f -- "$temp" "$ACTIVE_FILE"
 }
@@ -108,12 +119,33 @@ restore_backup() {
   local previous_id previous_sha
   previous_id=$(sed -n 's/^previous_deploy_id=//p' "$BACKUP_META")
   previous_sha=$(sed -n 's/^previous_commit_sha=//p' "$BACKUP_META")
+  previous_content_sha=$(sed -n 's/^previous_content_commit_sha=//p' "$BACKUP_META")
+  previous_content_sha="${previous_content_sha:-none}"
   if [[ "$previous_id" == none ]]; then
     rm -f -- "$ACTIVE_FILE"
   else
-    write_active "$previous_id" "$previous_sha"
+    write_active "$previous_id" "$previous_sha" "$previous_content_sha"
   fi
 }
+
+if [[ "$ACTION" == check ]]; then
+  [[ -e "$STATE_DIR" || -n "$(mkdir "$STATE_DIR" 2>/dev/null && printf created)" ]] || die "cannot create state directory"
+  [[ -d "$STATE_DIR" && ! -L "$STATE_DIR" ]] || die "state directory must be a real directory"
+  exec 9>"$LOCK"
+  flock -n 9 || die "another production deployment is running"
+  active_source=$(active_value source_commit_sha)
+  active_source="${active_source:-$(active_value commit_sha)}"
+  active_content=$(active_value content_commit_sha)
+  active_content="${active_content:-none}"
+  printf 'active_deploy_id=%s\nactive_source_commit_sha=%s\nactive_content_commit_sha=%s\n' \
+    "$(active_value deploy_id)" "$active_source" "$active_content"
+  if [[ "$active_source" == "$SOURCE_COMMIT_SHA" && "$active_content" == "$CONTENT_COMMIT_SHA" ]]; then
+    printf 'already_published=true\n'
+    exit 10
+  fi
+  printf 'already_published=false\n'
+  exit 0
+fi
 
 if [[ "$ACTION" == prepare ]]; then
   [[ ! -e "$STAGING" && ! -L "$STAGING" && ! -e "$RELEASE_META" && ! -L "$RELEASE_META" ]] || die "release already exists"
@@ -122,7 +154,8 @@ if [[ "$ACTION" == prepare ]]; then
 fi
 
 if [[ "$ACTION" == status ]]; then
-  [[ "$(active_value deploy_id)" == "$RELEASE_ID" && "$(active_value commit_sha)" == "$COMMIT_SHA" ]] || die "release is not active"
+  [[ "$(active_value deploy_id)" == "$RELEASE_ID" && "$(active_value commit_sha)" == "$SOURCE_COMMIT_SHA" ]] || die "release is not active"
+  [[ "$(active_value content_commit_sha)" == "$CONTENT_COMMIT_SHA" || ( "$CONTENT_COMMIT_SHA" == none && -z "$(active_value content_commit_sha)" ) ]] || die "content release is not active"
   [[ -f "$BACKUP_META" && ! -L "$BACKUP_META" ]] || die "backup metadata is missing"
   [[ -d "$BACKUP" && ! -L "$BACKUP" ]] || die "backup directory is missing"
   grep -qx "deploy_id=$RELEASE_ID" "$BACKUP_META" || die "backup does not belong to release"
@@ -136,6 +169,11 @@ if [[ "$ACTION" == rollback ]]; then
   if [[ -n "$EXPECTED_ACTIVE_ID" ]]; then
     [[ "$(active_value deploy_id)" == "$EXPECTED_ACTIVE_ID" ]] || die "active release changed; refusing rollback"
     [[ "$(active_value commit_sha)" == "$EXPECTED_ACTIVE_SHA" ]] || die "active commit changed; refusing rollback"
+    if [[ -n "$EXPECTED_ACTIVE_CONTENT_SHA" ]]; then
+      active_content=$(active_value content_commit_sha)
+      active_content="${active_content:-none}"
+      [[ "$active_content" == "$EXPECTED_ACTIVE_CONTENT_SHA" ]] || die "active content commit changed; refusing rollback"
+    fi
   fi
   restore_backup || die "backup not found or metadata mismatch: $RELEASE_ID"
   printf 'Rolled back release %s\n' "$RELEASE_ID"
@@ -145,6 +183,21 @@ fi
 verify_stage
 exec 9>"$LOCK"
 flock -n 9 || die "another production deployment is running"
+active_source=$(active_value source_commit_sha)
+active_source="${active_source:-$(active_value commit_sha)}"
+active_content=$(active_value content_commit_sha)
+active_content="${active_content:-none}"
+if [[ "$active_source" == "$SOURCE_COMMIT_SHA" && "$active_content" == "$CONTENT_COMMIT_SHA" ]]; then
+  rm -rf -- "$STAGING" "$RELEASE_META"
+  printf 'Release %s is already published\n' "$RELEASE_ID"
+  exit 10
+fi
+if [[ -n "$EXPECTED_ACTIVE_ID" ]]; then
+  [[ "$(active_value deploy_id)" == "$EXPECTED_ACTIVE_ID" ]] || die "active release changed; refusing stale publish"
+  [[ "$active_source" == "$EXPECTED_ACTIVE_SHA" ]] || die "active commit changed; refusing stale publish"
+  expected_content="${EXPECTED_ACTIVE_CONTENT_SHA:-none}"
+  [[ "$active_content" == "$expected_content" ]] || die "active content commit changed; refusing stale publish"
+fi
 [[ ! -e "$BACKUP" && ! -L "$BACKUP" && ! -e "$BACKUP_META" && ! -L "$BACKUP_META" ]] || die "backup already exists"
 (umask 077 && mkdir "$BACKUP")
 safe_sync "$WEB_ROOT/" "$BACKUP/"
@@ -155,8 +208,8 @@ previous_id=$(active_value deploy_id)
 previous_sha=$(active_value commit_sha)
 previous_id="${previous_id:-none}"
 previous_sha="${previous_sha:-none}"
-printf 'deploy_id=%s\ncommit_sha=%s\nprevious_deploy_id=%s\nprevious_commit_sha=%s\n' \
-  "$RELEASE_ID" "$COMMIT_SHA" "$previous_id" "$previous_sha" > "$BACKUP_META"
+printf 'deploy_id=%s\ncommit_sha=%s\nsource_commit_sha=%s\ncontent_commit_sha=%s\nprevious_deploy_id=%s\nprevious_commit_sha=%s\nprevious_content_commit_sha=%s\n' \
+  "$RELEASE_ID" "$SOURCE_COMMIT_SHA" "$SOURCE_COMMIT_SHA" "$CONTENT_COMMIT_SHA" "$previous_id" "$previous_sha" "$active_content" > "$BACKUP_META"
 chmod 600 "$BACKUP_META"
 
 publish_resources() {
@@ -180,11 +233,6 @@ if ! publish_resources || ! publish_documents || ! safe_sync "$STAGING/" "$WEB_R
   restore_backup || printf 'Backup restore failed; manual intervention required\n' >&2
   exit 1
 fi
-
-[[ ! -L "$RELEASE_META" ]] || die "release metadata must not be a symlink"
-printf 'deploy_id=%s\ncommit_sha=%s\n' "$RELEASE_ID" "$COMMIT_SHA" > "$RELEASE_META"
-chmod 600 "$RELEASE_META"
-write_active "$RELEASE_ID" "$COMMIT_SHA"
 
 find "$STATE_DIR/backups" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |
   sort -nr | tail -n +$((MAX_BACKUPS + 1)) | cut -d' ' -f2- |
@@ -213,5 +261,16 @@ prune_old_next_resources() {
   rm -f -- "$keep" "$actual"
 }
 
-prune_old_next_resources
+if ! {
+  [[ ! -L "$RELEASE_META" ]] || { printf 'Beget release error: release metadata must not be a symlink\n' >&2; false; } &&
+  printf 'deploy_id=%s\ncommit_sha=%s\nsource_commit_sha=%s\ncontent_commit_sha=%s\n' "$RELEASE_ID" "$SOURCE_COMMIT_SHA" "$SOURCE_COMMIT_SHA" "$CONTENT_COMMIT_SHA" > "$RELEASE_META" &&
+  chmod 600 "$RELEASE_META" &&
+  write_active "$RELEASE_ID" "$SOURCE_COMMIT_SHA" "$CONTENT_COMMIT_SHA" &&
+  prune_old_next_resources
+}; then
+  printf 'Publish finalization failed; restoring backup %s\n' "$RELEASE_ID" >&2
+  restore_backup || printf 'Backup restore failed; manual intervention required\n' >&2
+  exit 1
+fi
+
 printf 'Published release %s\n' "$RELEASE_ID"

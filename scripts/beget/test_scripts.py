@@ -40,6 +40,13 @@ class BegetScriptTests(unittest.TestCase):
             args.extend([release_id, commit_sha])
         return subprocess.run(["bash", *args], env=env or self.script_env, capture_output=True, text=True)
 
+    def run_remote_identity(self, action, release_id, source_sha, content_sha="none", expected_id="", expected_sha="", expected_content_sha="", env=None):
+        args = [
+            str(REMOTE), str(self.web_root), str(self.home / ".wellcar"), action,
+            release_id, source_sha, expected_id, expected_sha, source_sha, content_sha, expected_content_sha,
+        ]
+        return subprocess.run(["bash", *args], env=env or self.script_env, capture_output=True, text=True)
+
     def prepare_release(self, release_id, content="new", commit_sha=None):
         commit_sha = commit_sha or hashlib.sha1(release_id.encode()).hexdigest()
         stage = self.home / ".wellcar" / "releases" / release_id
@@ -89,6 +96,55 @@ class BegetScriptTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("already exists", result.stderr)
 
+    def test_release_identity_supports_duplicate_check_and_metadata(self):
+        source_sha = "a" * 40
+        content_sha = "b" * 40
+        self.prepare_release("release-1")
+        result = self.run_remote_identity("activate", "release-1", source_sha, content_sha)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        active = (self.home / ".wellcar/active-release").read_text()
+        self.assertIn(f"source_commit_sha={source_sha}", active)
+        self.assertIn(f"content_commit_sha={content_sha}", active)
+
+        duplicate = subprocess.run(
+            ["bash", str(REMOTE), str(self.web_root), str(self.home / ".wellcar"), "check", source_sha, content_sha],
+            env=self.script_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(duplicate.returncode, 10)
+        self.assertIn("already_published=true", duplicate.stdout)
+
+    def test_stale_publish_cannot_replace_newer_active_release(self):
+        first_source = "a" * 40
+        first_content = "b" * 40
+        self.prepare_release("release-1")
+        result = self.run_remote_identity("activate", "release-1", first_source, first_content)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.prepare_release("release-2", "newer")
+        result = self.run_remote_identity("activate", "release-2", "c" * 40, "d" * 40, "release-1", first_source, first_content)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.prepare_release("release-3", "stale")
+        stale = self.run_remote_identity("activate", "release-3", "e" * 40, "f" * 40, "release-1", first_source, first_content)
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("stale publish", stale.stderr)
+        self.assertEqual((self.web_root / "index.html").read_text(), "newer")
+
+    def test_old_release_metadata_defaults_to_no_content_sha(self):
+        state = self.home / ".wellcar"
+        state.mkdir(parents=True)
+        (state / "active-release").write_text("deploy_id=old\ncommit_sha=a" + "a" * 39 + "\n")
+        result = subprocess.run(
+            ["bash", str(REMOTE), str(self.web_root), str(state), "check", "a" * 40, "none"],
+            env=self.script_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 10)
+        self.assertIn("active_content_commit_sha=none", result.stdout)
+
     def test_partial_publish_restores_backup(self):
         (self.web_root / "index.html").write_text("old")
         self.prepare_release("release-1")
@@ -107,6 +163,29 @@ class BegetScriptTests(unittest.TestCase):
         result = self.run_remote("activate", "release-1", "a" * 40, env)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.web_root / "index.html").read_text(), "old")
+
+    def test_metadata_failure_restores_backup_before_active_release_update(self):
+        (self.web_root / "index.html").write_text("old")
+        self.prepare_release("release-1")
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        real_mv = shutil.which("mv")
+        counter = self.home / "mv-count"
+        (bin_dir / "mv").write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env bash
+            count=0
+            [[ -f {str(counter)!r} ]] && count=$(< {str(counter)!r})
+            count=$((count + 1))
+            printf '%s' "$count" > {str(counter)!r}
+            if [[ "$count" -eq 1 ]]; then exit 23; fi
+            exec {real_mv!r} "$@"
+        """))
+        (bin_dir / "mv").chmod(0o755)
+        env = dict(self.script_env, PATH=f"{bin_dir}:{os.environ['PATH']}")
+        result = self.run_remote("activate", "release-1", "a" * 40, env)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.web_root / "index.html").read_text(), "old")
+        self.assertFalse((self.home / ".wellcar/active-release").exists())
 
     def test_failed_rollback_is_reported(self):
         self.activate()
@@ -207,6 +286,11 @@ class BegetScriptTests(unittest.TestCase):
         self.assertIn("steps.auto_rollback.outcome == 'success'", workflow)
         self.assertIn("git ls-remote origin refs/heads/main", workflow)
         self.assertIn("DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
+        self.assertIn("CONTENT_COMMIT_SHA", workflow)
+        self.assertIn("content-ingestion-production", workflow)
+        self.assertIn("approved_content_sha", workflow)
+        self.assertIn("Skipped already-published", workflow)
+        self.assertIn('echo "published=false" >> "$GITHUB_OUTPUT"', workflow)
 
     def test_workflow_preserves_and_validates_hidden_manifest(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
@@ -227,12 +311,20 @@ class BegetScriptTests(unittest.TestCase):
     def test_workflow_environment_matches_deploy_and_rollback_contract(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn('bash scripts/beget/deploy.sh out', workflow)
-        self.assertIn('bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA"', workflow)
+        self.assertIn('bash scripts/beget/rollback.sh "$BACKUP_ID" "$EXPECTED_ACTIVE_ID" "$EXPECTED_ACTIVE_SHA" "$EXPECTED_ACTIVE_CONTENT_SHA"', workflow)
         self.assertIn('DEPLOY_ID: run-${{ github.run_id }}-${{ github.run_attempt }}', workflow)
         self.assertIn('COMMIT_SHA: ${{ github.sha }}', workflow)
         self.assertIn('BACKUP_ID: ${{ steps.publish.outputs.backup_id }}', workflow)
         self.assertIn('EXPECTED_ACTIVE_ID: ${{ steps.publish.outputs.backup_id }}', workflow)
         self.assertIn('EXPECTED_ACTIVE_SHA: ${{ github.sha }}', workflow)
+        self.assertIn('EXPECTED_ACTIVE_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha || \'none\' }}', workflow)
+
+    def test_cms_mode_is_manual_main_only_and_baseline_remains_default(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("default: baseline", workflow)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("persist-credentials: false", workflow)
 
     def test_github_actions_environment_deploy_and_rollback_integration(self):
         key_path = self.home / ".ssh/wellcar-beget"

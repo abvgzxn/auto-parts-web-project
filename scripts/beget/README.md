@@ -14,11 +14,28 @@ old files are cleaned only after both phases. The final sync uses
 `.well-known/`, `.htaccess`, `.user.ini`, and `php.ini`. No document-root
 symlink is used or assumed.
 
+## Release identity
+
+`deploy.sh` keeps the existing `COMMIT_SHA` contract and accepts
+`SOURCE_COMMIT_SHA` plus `CONTENT_COMMIT_SHA` for CMS releases. Active release
+and backup metadata record both identities. Existing releases without a content
+field are treated as `content_commit_sha=none`.
+
+Before staging, the remote check holds the deployment lock and skips an
+already-published source/content pair. The lock is checked again during
+activation, so a concurrent release cannot be overwritten by a stale one. The
+final GitHub content-ref check and activation are not one atomic operation: a
+new commit can still land in the private repository during the small window
+between the check and remote publication. The next controlled run will publish
+that newer commit.
+
 Keep five backups and five staged releases. A failed final sync attempts to
 restore the just-created backup. `rollback.sh BACKUP_ID` restores a selected
 backup while holding the same lock, so it cannot overlap a deployment. The
 automatic CI rollback additionally supplies the expected active release and
-commit, preventing rollback over a newer deployment.
+source commit and, for CMS releases, content commit, preventing rollback over a
+newer deployment. A failed publish before active metadata is updated restores
+the backup before returning a failed status.
 
 Local shell checks:
 
