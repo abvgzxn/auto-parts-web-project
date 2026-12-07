@@ -69,6 +69,27 @@ jobs:
       - name: Reject unexpected hidden static files
         run: test -z "$(find out -type f -name '.*' -print -quit)"
 
+      - name: Mark baseline recovery for the next CMS poll
+        if: github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'baseline'
+        env:
+          SOURCE_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          const sourceSha = process.env.SOURCE_COMMIT_SHA;
+          const baselineContentSha = "0000000000000000000000000000000000000000";
+          await writeFile("out/wellcar-build.json", `${JSON.stringify({
+            formatVersion: 1,
+            validatorVersion: "1.0.0",
+            sourceCommitSha: sourceSha,
+            sourceState: "clean-at-checkout-baseline",
+            contentCommitSha: baselineContentSha,
+            contentState: "baseline",
+            buildTimestamp: new Date().toISOString(),
+            provenance: "verified",
+          }, null, 2)}\n`);
+          NODE
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
@@ -149,22 +170,26 @@ jobs:
                 metadata.get("provenance") != "verified"
                 or not sha.fullmatch(metadata.get("sourceCommitSha", ""))
                 or not sha.fullmatch(metadata.get("contentCommitSha", ""))
-            ):
-                raise SystemExit("invalid production build metadata")
-            if metadata["sourceCommitSha"] == sys.argv[2] and metadata["contentCommitSha"] == sys.argv[3]:
-                raise SystemExit(10)
+             ):
+                 raise SystemExit("invalid production build metadata")
+             if metadata.get("contentState") == "baseline":
+                 raise SystemExit(11)
+             if metadata["sourceCommitSha"] == sys.argv[2] and metadata["contentCommitSha"] == sys.argv[3]:
+                 raise SystemExit(10)
             PY
             decision_status=$?
             set -e
             if [[ "$decision_status" -eq 10 ]]; then
               publish_required=false
+            elif [[ "$decision_status" -eq 11 ]]; then
+              publish_required=true
             elif [[ "$decision_status" -ne 0 ]]; then
               exit "$decision_status"
             fi
           fi
 
-          printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
-          printf 'publish_required=%s\n' "$publish_required" >> "$GITHUB_OUTPUT"
+           printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+           printf 'publish_required=%s\n' "$publish_required" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

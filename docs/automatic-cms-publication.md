@@ -36,6 +36,12 @@ content SHA is checked again before deployment, after the production approval
 wait. The existing concurrency group, remote duplicate check, stale-release
 check, backup, smoke tests, and rollback remain active.
 
+A manual baseline recovery writes a verified metadata marker with
+`contentState: baseline` and a zero content SHA. The next scheduled poll treats
+that marker as a change and starts the CMS path, so baseline recovery is a
+temporary restoration until the next polling cycle and cannot suppress the
+pending CMS publication.
+
 GitHub Actions schedules can be delayed. Scheduled workflows in public
 repositories can also be disabled by GitHub after 60 days without repository
 activity. This limitation must be addressed with a separate operational
@@ -58,6 +64,8 @@ decision before handing the automation to the customer.
 
 Use the manual workflow dispatch with `cms_mode: baseline` for an explicit
 baseline restoration. It remains subject to the existing production approval.
+The next scheduled poll will intentionally detect the baseline marker and
+resume CMS publication if the current content branch is available.
 Rollback remains available through the existing Beget rollback path.
 
 Fully unattended production publication is not enabled by this design. While
