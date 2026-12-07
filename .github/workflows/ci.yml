@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - "feature/**"
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
   pull_request:
     branches:
       - main
@@ -29,7 +31,7 @@ permissions:
 jobs:
   checks:
     name: Lint, build and E2E
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms') }}
+    if: ${{ !(github.ref == 'refs/heads/main' && ((github.event_name == 'push') || (github.event_name == 'schedule') || (github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
 
@@ -67,6 +69,27 @@ jobs:
       - name: Reject unexpected hidden static files
         run: test -z "$(find out -type f -name '.*' -print -quit)"
 
+      - name: Mark baseline recovery for the next CMS poll
+        if: github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'baseline'
+        env:
+          SOURCE_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          const sourceSha = process.env.SOURCE_COMMIT_SHA;
+          const baselineContentSha = "0000000000000000000000000000000000000000";
+          await writeFile("out/wellcar-build.json", `${JSON.stringify({
+            formatVersion: 1,
+            validatorVersion: "1.0.0",
+            sourceCommitSha: sourceSha,
+            sourceState: "clean-at-checkout-baseline",
+            contentCommitSha: baselineContentSha,
+            contentState: "baseline",
+            buildTimestamp: new Date().toISOString(),
+            provenance: "verified",
+          }, null, 2)}\n`);
+          NODE
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
@@ -98,10 +121,13 @@ jobs:
 
   cms-checks:
     name: Trusted CMS lint, build and E2E
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push') || (github.event_name == 'schedule') || (github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'))
     environment: content-ingestion-production
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      content_sha: ${{ steps.content-ref.outputs.sha }}
+      publish_required: ${{ steps.content-ref.outputs.publish_required }}
 
     steps:
       - name: Checkout trusted repository
@@ -115,29 +141,70 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
 
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install trusted dependencies
-        run: npm ci
-
       - name: Resolve approved private content commit
         id: content-ref
         env:
           GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
           APPROVED_CONTENT_SHA: ${{ inputs.approved_content_sha }}
         run: |
-          [[ "$APPROVED_CONTENT_SHA" =~ ^[0-9a-f]{40}$ ]]
           content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
           [[ "$content_sha" =~ ^[0-9a-f]{40}$ ]]
-          test "$content_sha" = "$APPROVED_CONTENT_SHA"
+          publish_required=true
+
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$APPROVED_CONTENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+            test "$content_sha" = "$APPROVED_CONTENT_SHA"
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            metadata_file="$(mktemp)"
+            trap 'rm -f "$metadata_file"' EXIT
+            curl --fail --silent --show-error https://well-car.ru/wellcar-build.json > "$metadata_file"
+            set +e
+            python3 - "$metadata_file" "$GITHUB_SHA" "$content_sha" <<'PY'
+            import json
+            import re
+            import sys
+
+            metadata = json.loads(open(sys.argv[1], encoding="utf-8").read())
+            sha = re.compile(r"^[0-9a-f]{40}$")
+            if (
+                metadata.get("provenance") != "verified"
+                or not sha.fullmatch(metadata.get("sourceCommitSha", ""))
+                or not sha.fullmatch(metadata.get("contentCommitSha", ""))
+            ):
+                raise SystemExit("invalid production build metadata")
+            if metadata.get("contentState") == "baseline":
+                raise SystemExit(11)
+            if metadata["sourceCommitSha"] == sys.argv[2] and metadata["contentCommitSha"] == sys.argv[3]:
+                raise SystemExit(10)
+            PY
+            decision_status=$?
+            set -e
+            if [[ "$decision_status" -eq 10 ]]; then
+              publish_required=false
+            elif [[ "$decision_status" -eq 11 ]]; then
+              publish_required=true
+            elif [[ "$decision_status" -ne 0 ]]; then
+              exit "$decision_status"
+            fi
+          fi
+
           printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+          printf 'publish_required=%s\n' "$publish_required" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+        if: steps.content-ref.outputs.publish_required == 'true'
+
+      - name: Install trusted dependencies
+        run: npm ci
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Checkout private content at approved SHA
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: steps.content-ref.outputs.publish_required == 'true'
         with:
           repository: abvgzxn/wellcar-content
           ref: ${{ steps.content-ref.outputs.sha }}
@@ -149,6 +216,7 @@ jobs:
       - name: Verify private content checkout identity
         env:
           EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        if: steps.content-ref.outputs.publish_required == 'true'
         run: |
           actual_content_sha="$(git -C content-repository rev-parse HEAD)"
           test "$actual_content_sha" = "$EXPECTED_CONTENT_SHA"
@@ -157,12 +225,14 @@ jobs:
 
       - name: Ingest validated content without executing it
         run: node scripts/ingest-content.mjs "$GITHUB_WORKSPACE/content-repository" "$GITHUB_WORKSPACE"
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Verify trusted source remained unchanged after ingestion
         run: |
           test -z "$(git diff --name-only)"
           test -z "$(git diff --cached --name-only)"
           test -z "$(git status --porcelain --untracked-files=all)"
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Write verified build identity
         env:
@@ -173,10 +243,12 @@ jobs:
           WELLCAR_CONTENT_MODE: cms
           GITHUB_ACTIONS: "true"
         run: node scripts/write-build-identity.mjs
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Validate build identity before build
         env:
           EXPECTED_CONTENT_SHA: ${{ steps.content-ref.outputs.sha }}
+        if: steps.content-ref.outputs.publish_required == 'true'
         run: |
           node --input-type=module <<'NODE'
           import { readFile } from "node:fs/promises";
@@ -190,25 +262,31 @@ jobs:
 
       - name: ESLint
         run: npm run lint
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: TypeScript
         env:
           WELLCAR_CONTENT_MODE: cms
         run: npm run typecheck
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Content validator tests
         run: npm run content:test
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Validate Beget scripts
         run: bash -n scripts/beget/deploy.sh scripts/beget/rollback.sh scripts/beget/remote-release.sh
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Test Beget deploy and rollback paths
         run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/beget/test_scripts.py
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Static export build
         env:
           WELLCAR_CONTENT_MODE: cms
         run: npm run build
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Validate static export
         run: |
@@ -218,21 +296,26 @@ jobs:
           test -f out/wellcar-build.json
           test -z "$(find out -type f -name '.*' ! -name '.wellcar-manifest.sha256' -print -quit)"
           test "$(find out -name 'index.html' | wc -l)" -ge 11
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Playwright E2E against static export
         run: npm run test:e2e
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Create static artifact manifest
         run: |
           (cd out && find . -type f ! -name .wellcar-manifest.sha256 -print | sort | while IFS= read -r file; do sha256sum "$file"; done) > out/.wellcar-manifest.sha256
           (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
           grep -q '^\([0-9a-f]\{64\}\)  \./wellcar-build.json$' out/.wellcar-manifest.sha256
+        if: steps.content-ref.outputs.publish_required == 'true'
 
       - name: Upload verified static build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.content-ref.outputs.publish_required == 'true'
         with:
           name: wellcar-static-${{ github.sha }}
           path: out/
@@ -243,7 +326,7 @@ jobs:
   cms-freshness:
     name: Recheck CMS identity before deploy
     needs: cms-checks
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+    if: github.ref == 'refs/heads/main' && needs.cms-checks.outputs.publish_required == 'true' && ((github.event_name == 'push') || (github.event_name == 'schedule') || (github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'))
     environment: content-ingestion-production
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -261,12 +344,11 @@ jobs:
         id: verify
         env:
           GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
-          APPROVED_CONTENT_SHA: ${{ inputs.approved_content_sha }}
-          CONTENT_SHA: ${{ inputs.approved_content_sha }}
+          CONTENT_SHA: ${{ needs.cms-checks.outputs.content_sha }}
         run: |
           content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
           [[ "$content_sha" =~ ^[0-9a-f]{40}$ ]]
-          test "$content_sha" = "$APPROVED_CONTENT_SHA"
+          test "$content_sha" = "$CONTENT_SHA"
           test -f out/.wellcar-manifest.sha256
           (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
           node --input-type=module <<'NODE'
@@ -281,7 +363,7 @@ jobs:
   deploy:
     name: Deploy static export to Beget
     needs: [checks, cms-checks, cms-freshness]
-    if: ${{ always() && github.ref == 'refs/heads/main' && ((needs.checks.result == 'success' && needs.cms-checks.result == 'skipped' && needs.cms-freshness.result == 'skipped') || (needs.checks.result == 'skipped' && needs.cms-checks.result == 'success' && needs.cms-freshness.result == 'success')) }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && ((needs.checks.result == 'success' && needs.cms-checks.result == 'skipped' && needs.cms-freshness.result == 'skipped') || (needs.checks.result == 'skipped' && needs.cms-checks.result == 'success' && needs.cms-checks.outputs.publish_required == 'true' && needs.cms-freshness.result == 'success')) }}
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -307,7 +389,7 @@ jobs:
           (cd out && sha256sum -c .wellcar-manifest.sha256) >/dev/null
 
       - name: Validate CMS artifact identity
-        if: github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'
+        if: needs.cms-checks.outputs.publish_required == 'true'
         env:
           EXPECTED_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha }}
         run: |
@@ -373,6 +455,16 @@ jobs:
           current_main_sha="$(git ls-remote origin refs/heads/main | cut -f1)"
           test -n "$current_main_sha"
           test "$current_main_sha" = "$GITHUB_SHA"
+
+      - name: Verify CMS source and content are still current
+        if: needs.cms-checks.outputs.publish_required == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.WELLCAR_CONTENT_READ_TOKEN }}
+          EXPECTED_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha }}
+        run: |
+          current_content_sha="$(gh api repos/abvgzxn/wellcar-content/git/ref/heads/main --jq '.object.sha')"
+          [[ "$current_content_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$current_content_sha" = "$EXPECTED_CONTENT_SHA"
 
       - name: Publish verified artifact
         env:
