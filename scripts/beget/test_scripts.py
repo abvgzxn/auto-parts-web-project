@@ -322,12 +322,21 @@ class BegetScriptTests(unittest.TestCase):
         self.assertIn('EXPECTED_ACTIVE_SHA: ${{ github.sha }}', workflow)
         self.assertIn('EXPECTED_ACTIVE_CONTENT_SHA: ${{ needs.cms-freshness.outputs.content_sha || \'none\' }}', workflow)
 
-    def test_cms_mode_is_manual_main_only_and_baseline_remains_default(self):
+    def test_cms_mode_matrix_preserves_baseline_and_enables_automatic_main_runs(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("default: baseline", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.cms_mode == 'cms'", workflow)
+        self.assertIn('github.event_name == \'push\'', workflow)
+        self.assertIn('github.event_name == \'schedule\'', workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("persist-credentials: false", workflow)
+        self.assertIn("cron: '3,13,23,33,43,53 * * * *'", workflow)
+        self.assertIn("publish_required", workflow)
+        self.assertIn("curl --fail --silent --show-error https://well-car.ru/wellcar-build.json", workflow)
+        self.assertIn("invalid production build metadata", workflow)
+        self.assertIn("Verify CMS source and content are still current", workflow)
+        self.assertIn("needs.cms-checks.outputs.publish_required == 'true'", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
 
     def test_github_actions_environment_deploy_and_rollback_integration(self):
         key_path = self.home / ".ssh/wellcar-beget"
