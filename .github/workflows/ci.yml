@@ -170,12 +170,12 @@ jobs:
                 metadata.get("provenance") != "verified"
                 or not sha.fullmatch(metadata.get("sourceCommitSha", ""))
                 or not sha.fullmatch(metadata.get("contentCommitSha", ""))
-             ):
-                 raise SystemExit("invalid production build metadata")
-             if metadata.get("contentState") == "baseline":
-                 raise SystemExit(11)
-             if metadata["sourceCommitSha"] == sys.argv[2] and metadata["contentCommitSha"] == sys.argv[3]:
-                 raise SystemExit(10)
+            ):
+                raise SystemExit("invalid production build metadata")
+            if metadata.get("contentState") == "baseline":
+                raise SystemExit(11)
+            if metadata["sourceCommitSha"] == sys.argv[2] and metadata["contentCommitSha"] == sys.argv[3]:
+                raise SystemExit(10)
             PY
             decision_status=$?
             set -e
@@ -188,8 +188,8 @@ jobs:
             fi
           fi
 
-           printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
-           printf 'publish_required=%s\n' "$publish_required" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\n' "$content_sha" >> "$GITHUB_OUTPUT"
+          printf 'publish_required=%s\n' "$publish_required" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
