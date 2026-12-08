@@ -50,8 +50,9 @@ manifest for the staged directory only after both checks pass.
 The installed Decap source used for the vendored bundle is `decap-cms@3.19.0`.
 The configuration intentionally uses only options already present in the
 working production configuration and the installed Decap 3.19.0 flow. In
-particular, it does not add unsupported `create` or `delete` keys. A `files`
-collection provides the fixed-entry behavior.
+particular, `delete: false` is a supported Decap 3.19.0 collection option and is
+required here to prevent deletion. `create` is not configured because this is a
+fixed `files` collection; Decap supports `create` only for folder collections.
 
 ## Staging and Publication
 
@@ -61,15 +62,21 @@ collection provides the fixed-entry behavior.
    content repository files.
 4. Record a recursive SHA-256 manifest for the staging files.
 5. On Beget, back up the current `public_html/admin/` directory outside the
-   public root with a timestamped identifier.
+   public root under `/home/c/cyntaxl9/admin.well-car.ru/.cms-admin-backups/`
+   with a timestamped identifier. Place temporary staged releases under
+   `/home/c/cyntaxl9/admin.well-car.ru/.cms-admin-staging/`.
 6. Copy the staged admin directory to a temporary sibling directory on the
    admin host.
 7. Verify `index.html`, `config.yml`, `cms.css`, `decap-cms.js`, and the staged
    manifest before activation.
-8. Run `scripts/cms-admin-switch.sh` on the admin host with the current
-   `/admin/`, staged directory, and a new backup path. The script first moves
-   the current directory to backup, then moves staging into `/admin/`; if the
-   second move fails, it automatically moves the backup back to `/admin/`.
+8. Run `scripts/cms-admin-switch.sh` on the admin host with the exact target
+   `/home/c/cyntaxl9/admin.well-car.ru/public_html/admin`, a staged directory
+   under `.cms-admin-staging/`, and a new backup path under
+   `.cms-admin-backups/`. The script validates canonical paths, parent
+   symlinks, non-overlap, and a shared filesystem before any move. It first
+   moves the current directory to backup, then moves staging into `/admin/`;
+   if the second move fails, it automatically moves the backup back to
+   `/admin/`.
 9. Check `/admin/`, `/admin/config.yml`, `/oauth/auth`, and `/oauth/callback`
    without changing OAuth settings.
 10. Keep the previous admin directory until authenticated Decap verification

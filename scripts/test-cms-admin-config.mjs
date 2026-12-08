@@ -11,6 +11,7 @@ const assert = (condition, message) => {
 };
 
 assert(config.backend?.name === "github", "GitHub backend is required");
+assert(JSON.stringify(Object.keys(config.backend).sort()) === JSON.stringify(["auth_endpoint", "base_url", "branch", "name", "repo"]), "Unexpected backend keys");
 assert(config.backend.repo === "abvgzxn/wellcar-content", "Unexpected content repository");
 assert(config.backend.branch === "main", "Unexpected content branch");
 assert(config.backend.base_url === "https://admin.well-car.ru", "Unexpected OAuth base URL");
@@ -21,6 +22,10 @@ assert(config.media_processing?.enabled === true, "Media processing must be enab
 assert(config.media_processing.format?.default === "webp", "WebP processing is required");
 assert(config.media_processing.quality === 85, "Unexpected media quality");
 assert(config.media_processing.strip_metadata === true, "Metadata stripping is required");
+const serializedConfig = JSON.stringify(config);
+assert(!Object.hasOwn(config, "local_backend"), "local_backend must not be configured");
+assert(!/(git-gateway|hero_poc|config\.github-poc|poc\/)/i.test(serializedConfig), "PoC or local-backend configuration remains");
+assert(!/(client_secret|access_token|private_key|BEGIN .*PRIVATE KEY|ghp_[A-Za-z0-9]|github_pat_[A-Za-z0-9])/i.test(serializedConfig), "Secret-like value found in CMS config");
 
 const collection = config.collections?.[0];
 assert(config.collections?.length === 1 && collection.name === "homepage_banners", "Expected homepage_banners collection");
