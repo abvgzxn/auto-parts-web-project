@@ -366,7 +366,7 @@ jobs:
     if: ${{ always() && github.ref == 'refs/heads/main' && ((needs.checks.result == 'success' && needs.cms-checks.result == 'skipped' && needs.cms-freshness.result == 'skipped') || (needs.checks.result == 'skipped' && needs.cms-checks.result == 'success' && needs.cms-checks.outputs.publish_required == 'true' && needs.cms-freshness.result == 'success')) }}
     environment: production
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: wellcar-production
       cancel-in-progress: false
