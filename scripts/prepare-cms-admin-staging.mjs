@@ -1,11 +1,12 @@
 import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
+import { readAdminManifest, verifyAdminManifest } from "./cms-admin-manifest.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const source = resolve(root, "cms-admin/admin");
 const staging = resolve(root, "staging/cms-admin/admin");
+const manifestPath = resolve(root, "cms-admin/admin-manifest.sha256");
+const expected = await readAdminManifest(manifestPath);
 
 await rm(resolve(root, "staging/cms-admin"), { recursive: true, force: true });
 await mkdir(staging, { recursive: true });
@@ -19,18 +20,11 @@ for (const file of files) {
   await cp(resolve(source, file), resolve(staging, file), { recursive: true });
 }
 
-const stagedFiles = (await readdir(staging)).sort();
-const manifest = [];
-for (const file of stagedFiles) {
-  const hash = createHash("sha256");
-  await new Promise((resolvePromise, reject) => {
-    const stream = createReadStream(resolve(staging, file));
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("error", reject);
-    stream.on("end", resolvePromise);
-  });
-  manifest.push(`${hash.digest("hex")}  admin/${file}`);
-}
+await verifyAdminManifest(source, expected, "cms-admin/admin");
+await verifyAdminManifest(staging, expected, "staging/cms-admin/admin");
+const manifest = [...expected.entries()]
+  .sort(([left], [right]) => left.localeCompare(right))
+  .map(([file, hash]) => `${hash}  admin/${file}`);
 
 await writeFile(resolve(root, "staging/cms-admin/SHA256SUMS"), `${manifest.join("\n")}\n`);
 console.log(`Prepared ${resolve(root, "staging/cms-admin")}`);

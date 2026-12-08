@@ -17,7 +17,8 @@ directory. It remains at `/oauth/` on the same host and uses the private
 `docs/cms-admin-publication.md`.
 
 The config uses a file collection rather than a folder collection. The four
-files are therefore fixed: the UI cannot create or delete banner entries.
+files are fixed: the UI cannot create entries, and the collection explicitly
+sets `delete: false` to disable deletion.
 Decap-side field checks mirror validator 3.0.0; the trusted validator remains
 the final authority for control characters, image signatures, dimensions, and
 the complete eight-image payload limit.

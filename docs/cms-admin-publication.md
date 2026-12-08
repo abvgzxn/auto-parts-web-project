@@ -31,9 +31,21 @@ Run the configuration contract test before staging:
 node scripts/test-cms-admin-config.mjs
 ```
 
+Run the local manifest and switch/restore tests as well:
+
+```bash
+npm run cms:manifest:test
+npm run cms:switch:test
+```
+
 The test checks the GitHub backend, OAuth endpoint, private media paths, WebP
 processing, validator-aligned field limits, four fixed file entries, absence of
 PoC/local-backend settings, and absence of secret-like values.
+
+The committed `cms-admin/admin-manifest.sha256` is the source artifact
+contract. `cms:admin:stage` verifies every source and staged file against that
+manifest and fails on a missing, extra, or changed file. It writes a second
+manifest for the staged directory only after both checks pass.
 
 The installed Decap source used for the vendored bundle is `decap-cms@3.19.0`.
 The configuration intentionally uses only options already present in the
@@ -52,23 +64,33 @@ collection provides the fixed-entry behavior.
    public root with a timestamped identifier.
 6. Copy the staged admin directory to a temporary sibling directory on the
    admin host.
-7. Verify `index.html`, `config.yml`, `cms.css`, `decap-cms.js`, and the bundle
+7. Verify `index.html`, `config.yml`, `cms.css`, `decap-cms.js`, and the staged
    manifest before activation.
-8. Rename the existing admin directory to the backup name, then rename the
-   staged directory to `public_html/admin/`.
+8. Run `scripts/cms-admin-switch.sh` on the admin host with the current
+   `/admin/`, staged directory, and a new backup path. The script first moves
+   the current directory to backup, then moves staging into `/admin/`; if the
+   second move fails, it automatically moves the backup back to `/admin/`.
 9. Check `/admin/`, `/admin/config.yml`, `/oauth/auth`, and `/oauth/callback`
    without changing OAuth settings.
 10. Keep the previous admin directory until authenticated Decap verification
     succeeds.
+
+The two moves are individually filesystem-atomic only when the paths share a
+filesystem; the sequence is not a crash-atomic transaction. The switch script
+handles the expected second-move failure, but a process or host failure between
+the moves can still require manual recovery.
 
 This is a manual publication procedure. It must not be added as a CI/CD
 workflow and it does not invoke the main-site Beget deploy script.
 
 ## Rollback
 
-If the admin UI fails, restore the previous `admin/` directory using the same
-temporary-directory and rename sequence. Do not roll back `/oauth/` unless the
-OAuth runtime itself was explicitly changed, which is outside this phase.
+If the admin UI fails after a successful switch, restore the previous `admin/`
+directory from the retained backup using the same switch script with a prepared
+rollback staging directory. If the second move fails, the script restores the
+currently active admin directory automatically. Do not roll back `/oauth/`
+unless the OAuth runtime itself was explicitly changed, which is outside this
+phase.
 
 After rollback, verify the existing OAuth redirect, allowlist behavior, and
 GitHub backend configuration. Keep the failed artifact and its manifest for

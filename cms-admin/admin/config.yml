@@ -25,6 +25,7 @@ collections:
   - name: homepage_banners
     label: Баннеры главной страницы
     description: Четыре фиксированных баннера главной страницы
+    delete: false
     files:
       - file: content/hero/banner.json
         label: Аккумуляторы
@@ -37,19 +38,19 @@ collections:
             widget: string
             required: true
             hint: От 5 до 120 символов.
-            pattern: ['^.{5,120}$', 'Введите от 5 до 120 символов.']
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{5,120}$', 'Введите от 5 до 120 символов без управляющих символов.']
           - label: Описание
             name: description
             widget: text
             required: true
             hint: От 20 до 300 символов, без управляющих символов.
-            pattern: ['^.{20,300}$', 'Введите от 20 до 300 символов.']
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{20,300}$', 'Введите от 20 до 300 символов без управляющих символов.']
           - label: Альтернативный текст изображения
             name: imageAlt
             widget: string
             required: true
             hint: От 5 до 160 символов.
-            pattern: ['^.{5,160}$', 'Введите от 5 до 160 символов.']
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{5,160}$', 'Введите от 5 до 160 символов без управляющих символов.']
           - label: Desktop-изображение
             name: desktopImage
             widget: image
