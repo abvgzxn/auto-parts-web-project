@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { chmod, cp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { chmod, cp, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -11,13 +12,19 @@ const imageSource = join(root, "public", "images", "hero", "batteries-banner.web
 const mobileImageSource = join(root, "public", "images", "hero", "batteries-mobile-v2.webp");
 const maxImageBytes = 5 * 1024 * 1024 + 1;
 
-async function makePayload(name = "valid-banner.json") {
+async function makePayload(name = "valid-banner.json", bannerFiles = ["banner.json"]) {
   const base = await mkdir(join(tmpdir(), `wellcar-content-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`), { recursive: true });
   await mkdir(join(base, "content", "hero"), { recursive: true });
   await mkdir(join(base, "public", "images", "hero"), { recursive: true });
-  await cp(join(fixtures, name), join(base, "content", "hero", "banner.json"));
-  await cp(imageSource, join(base, "public", "images", "hero", "fixture-desktop.webp"));
-  await cp(mobileImageSource, join(base, "public", "images", "hero", "fixture-mobile.webp"));
+  for (const file of bannerFiles) {
+    const suffix = file === "banner.json" ? "fixture" : file.replace(".json", "");
+    const value = JSON.parse(await readFile(join(fixtures, name), "utf8"));
+    value.desktopImage = `/images/hero/${suffix}-desktop.webp`;
+    value.mobileImage = `/images/hero/${suffix}-mobile.webp`;
+    await writeFile(join(base, "content", "hero", file), JSON.stringify(value));
+    await cp(imageSource, join(base, "public", "images", "hero", `${suffix}-desktop.webp`));
+    await cp(mobileImageSource, join(base, "public", "images", "hero", `${suffix}-mobile.webp`));
+  }
   return base;
 }
 
@@ -30,6 +37,48 @@ async function makeTarget() {
   await writeFile(join(generated, "banner.json"), "previous\n");
   await writeFile(join(images, "old.webp"), "old\n");
   return target;
+}
+
+async function snapshotDirectory(directory, prefix = "") {
+  const snapshot = {};
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    const name = join(prefix, entry.name);
+    if (entry.isDirectory()) {
+      Object.assign(snapshot, await snapshotDirectory(path, name));
+    } else {
+      snapshot[name] = await readFile(path);
+    }
+  }
+  return snapshot;
+}
+
+async function makePrepareFixture() {
+  const fixtureRoot = await mkdir(join(tmpdir(), `wellcar-prepare-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`), { recursive: true });
+  await mkdir(join(fixtureRoot, "scripts"), { recursive: true });
+  await mkdir(join(fixtureRoot, "content", "baseline", "hero"), { recursive: true });
+  await mkdir(join(fixtureRoot, "content", "generated", "hero"), { recursive: true });
+  await mkdir(join(fixtureRoot, "public", "images", "hero", "cms"), { recursive: true });
+  await cp(join(root, "scripts", "prepare-content.mjs"), join(fixtureRoot, "scripts", "prepare-content.mjs"));
+  await cp(join(root, "scripts", "content-schema.mjs"), join(fixtureRoot, "scripts", "content-schema.mjs"));
+
+  const baselineFiles = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
+  for (const file of baselineFiles) {
+    const source = join(root, "content", "baseline", "hero", file);
+    await cp(source, join(fixtureRoot, "content", "baseline", "hero", file));
+    const banner = JSON.parse(await readFile(source, "utf8"));
+    for (const imagePath of [banner.desktopImage, banner.mobileImage]) {
+      await cp(join(root, "public", imagePath), join(fixtureRoot, "public", imagePath));
+    }
+  }
+
+  const cmsBanner = JSON.parse(await readFile(join(root, "content", "fixtures", "changed-banner.json"), "utf8"));
+  cmsBanner.desktopImage = "/images/hero/cms/cms-desktop.webp";
+  cmsBanner.mobileImage = "/images/hero/cms/cms-mobile.webp";
+  await writeFile(join(fixtureRoot, "content", "generated", "hero", "banner.json"), `${JSON.stringify(cmsBanner, null, 2)}\n`);
+  await cp(join(root, "public", "images", "hero", "batteries-banner.webp"), join(fixtureRoot, "public", "images", "hero", "cms", "cms-desktop.webp"));
+  await cp(join(root, "public", "images", "hero", "batteries-mobile-v2.webp"), join(fixtureRoot, "public", "images", "hero", "cms", "cms-mobile.webp"));
+  return { fixtureRoot, cmsBanner };
 }
 
 async function expectInvalid(mutator, message) {
@@ -65,6 +114,87 @@ test("accepts changed fixture data", async () => {
   assert.equal(banner.title, "Новый баннер CMS");
   await rm(source, { recursive: true, force: true });
   await rm(target, { recursive: true, force: true });
+});
+
+test("accepts the complete four-banner package and validates all eight images", async () => {
+  const files = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
+  const source = await makePayload("valid-banner.json", files);
+  const target = await makeTarget();
+  const result = await ingestContent(source, target);
+  assert.deepEqual(result.banners, [...files].sort());
+  assert.equal(result.images.length, 8);
+  for (const file of files) {
+    const banner = JSON.parse(await readFile(join(target, "content", "generated", "hero", file), "utf8"));
+    assert.match(banner.desktopImage, /\/images\/hero\/cms\//);
+    assert.match(banner.mobileImage, /\/images\/hero\/cms\//);
+  }
+  await rm(source, { recursive: true, force: true });
+  await rm(target, { recursive: true, force: true });
+});
+
+test("rejects incomplete and unknown banner packages", async (t) => {
+  for (const files of [
+    ["banner.json", "wiper-blades.json"],
+    ["banner.json", "wiper-blades.json", "bulk-motor-oil.json"],
+  ]) {
+    await t.test(`${files.length} banners`, async () => {
+      const source = await makePayload("valid-banner.json", files);
+      const target = await makeTarget();
+      await assert.rejects(() => ingestContent(source, target), /must contain banner.json alone or all/);
+      await rm(source, { recursive: true, force: true });
+      await rm(target, { recursive: true, force: true });
+    });
+  }
+  await t.test("unknown JSON", () => expectInvalid(async (source) => {
+    await writeFile(join(source, "content", "hero", "unknown.json"), "{}");
+  }, "unexpected executable or unsupported file"));
+});
+
+test("a validation error in the fourth banner preserves the previous result", async () => {
+  const files = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
+  const source = await makePayload("valid-banner.json", files);
+  const target = await makeTarget();
+  const before = await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8");
+  const invalid = join(source, "content", "hero", "winter-fluid.json");
+  const value = JSON.parse(await readFile(invalid, "utf8"));
+  value.desktopImage = "/images/hero/missing.webp";
+  await writeFile(invalid, JSON.stringify(value));
+  await assert.rejects(() => ingestContent(source, target), /referenced image/);
+  assert.equal(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"), before);
+  assert.equal(await readFile(join(target, "public", "images", "hero", "cms", "old.webp"), "utf8"), "old\n");
+  await rm(source, { recursive: true, force: true });
+  await rm(target, { recursive: true, force: true });
+});
+
+test("adds baseline banners for a single CMS banner", async () => {
+  const { fixtureRoot, cmsBanner } = await makePrepareFixture();
+  try {
+    execFileSync(process.execPath, ["scripts/prepare-content.mjs"], {
+      cwd: fixtureRoot,
+      env: { ...process.env, WELLCAR_CONTENT_MODE: "cms" },
+      stdio: "pipe",
+    });
+
+    const generatedRoot = join(fixtureRoot, "content", "generated", "hero");
+    const generatedFiles = await readdir(generatedRoot);
+    assert.deepEqual(generatedFiles.sort(), ["banner.json", "bulk-motor-oil.json", "winter-fluid.json", "wiper-blades.json"]);
+    assert.deepEqual(JSON.parse(await readFile(join(generatedRoot, "banner.json"), "utf8")), cmsBanner);
+
+    for (const file of ["wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"]) {
+      const baseline = JSON.parse(await readFile(join(fixtureRoot, "content", "baseline", "hero", file), "utf8"));
+      const generated = JSON.parse(await readFile(join(generatedRoot, file), "utf8"));
+      assert.deepEqual(generated, baseline);
+      for (const imagePath of [generated.desktopImage, generated.mobileImage]) {
+        await readFile(join(fixtureRoot, "public", imagePath));
+      }
+    }
+
+    for (const imagePath of [cmsBanner.desktopImage, cmsBanner.mobileImage]) {
+      await readFile(join(fixtureRoot, "public", imagePath));
+    }
+  } finally {
+    await rm(fixtureRoot, { recursive: true, force: true });
+  }
 });
 
 test("rejects malformed JSON", () => expectInvalid(async (source) => {
@@ -185,9 +315,13 @@ test("rejects format, corruption, executable payload, and size limits", async (t
 test("restores both generated namespaces when the second replacement fails", async () => {
   const source = await makePayload();
   const target = await makeTarget();
+  await writeFile(join(target, "content", "generated", "hero", "wiper-blades.json"), "previous wipers\n");
+  await writeFile(join(target, "public", "images", "hero", "cms", "old-mobile.webp"), "old mobile\n");
+  const generatedBefore = await snapshotDirectory(join(target, "content", "generated", "hero"));
+  const imagesBefore = await snapshotDirectory(join(target, "public", "images", "hero", "cms"));
   await assert.rejects(() => ingestContent(source, target, { failAfterFirstReplacement: true }), /forced second replacement failure/);
-  assert.equal(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"), "previous\n");
-  assert.equal(await readFile(join(target, "public", "images", "hero", "cms", "old.webp"), "utf8"), "old\n");
+  assert.deepEqual(await snapshotDirectory(join(target, "content", "generated", "hero")), generatedBefore);
+  assert.deepEqual(await snapshotDirectory(join(target, "public", "images", "hero", "cms")), imagesBefore);
   await rm(source, { recursive: true, force: true });
   await rm(target, { recursive: true, force: true });
 });

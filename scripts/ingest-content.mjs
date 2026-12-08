@@ -4,9 +4,9 @@ import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, writeF
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { BANNER_KEYS, BANNER_LIMITS, CONTENT_VALIDATOR_VERSION, IMAGE_LIMITS, PAYLOAD_LIMITS, imageFileName, isAllowedImagePath } from "./content-schema.mjs";
+import { BANNER_FILES, BANNER_KEYS, BANNER_LIMITS, CONTENT_VALIDATOR_VERSION, IMAGE_LIMITS, PAYLOAD_LIMITS, imageFileName, isAllowedImagePath } from "./content-schema.mjs";
 
-const BANNER_SOURCE = join("content", "hero", "banner.json");
+const BANNER_SOURCE = join("content", "hero");
 const IMAGE_SOURCE = join("public", "images", "hero");
 
 function fail(message) {
@@ -113,10 +113,7 @@ async function inspectUnsafeEntries(directory, allowedFileNames) {
     const path = join(directory, entry.name);
     const info = await lstat(path);
     if (info.isSymbolicLink()) fail(`${path} must not be a symlink`);
-    if (entry.isDirectory()) {
-      await inspectUnsafeEntries(path, new Set());
-      continue;
-    }
+    if (entry.isDirectory()) fail(`unexpected directory: ${path}`);
     if (!entry.isFile()) fail(`${path} is not a regular file`);
     const executable = (info.mode & 0o111) !== 0;
     const extension = entry.name.slice(entry.name.lastIndexOf(".")).toLowerCase();
@@ -151,30 +148,38 @@ async function inspectPayload(directory, depth = 0, state = { files: 0, bytes: 0
   return state;
 }
 
-async function readAndValidate(sourceRoot) {
+export async function readAndValidate(sourceRoot) {
   await assertSafePathChain(sourceRoot, sourceRoot, "source repository");
   await inspectPayload(sourceRoot);
-  const bannerPath = join(sourceRoot, BANNER_SOURCE);
   const imageRoot = join(sourceRoot, IMAGE_SOURCE);
   await assertSafePathChain(sourceRoot, join(sourceRoot, "content"), "content directory");
   await assertSafePathChain(sourceRoot, join(sourceRoot, "content", "hero"), "content/hero directory");
   await assertSafePathChain(sourceRoot, join(sourceRoot, "public"), "public directory");
   await assertSafePathChain(sourceRoot, join(sourceRoot, "public", "images"), "public/images directory");
   await assertSafePathChain(sourceRoot, imageRoot, "public/images/hero directory");
-  await assertRealPath(bannerPath, BANNER_SOURCE);
+  await assertRealPath(join(sourceRoot, BANNER_SOURCE), BANNER_SOURCE);
   await assertRealPath(imageRoot, IMAGE_SOURCE);
-  await inspectUnsafeEntries(join(sourceRoot, "content", "hero"), new Set(["banner.json"]));
+  await inspectUnsafeEntries(join(sourceRoot, BANNER_SOURCE), new Set(BANNER_FILES));
   await inspectUnsafeEntries(imageRoot, new Set());
 
-  let banner;
-  try {
-    banner = parseBanner(JSON.parse(await readFile(bannerPath, "utf8")));
-  } catch (error) {
-    if (error instanceof SyntaxError) fail(`banner.json is not valid JSON: ${error.message}`);
-    throw error;
+  const entries = (await readdir(join(sourceRoot, BANNER_SOURCE))).sort();
+  const isSingle = entries.length === 1 && entries[0] === "banner.json";
+  const isComplete = BANNER_FILES.every((file) => entries.includes(file)) && entries.length === BANNER_FILES.length;
+  if (!isSingle && !isComplete) {
+    fail(`content/hero must contain banner.json alone or all ${BANNER_FILES.join(", ")}`);
   }
 
-  const imageNames = [...new Set([banner.desktopImage, banner.mobileImage].map(imageFileName))];
+  const banners = {};
+  for (const file of entries) {
+    try {
+      banners[file] = parseBanner(JSON.parse(await readFile(join(sourceRoot, BANNER_SOURCE, file), "utf8")));
+    } catch (error) {
+      if (error instanceof SyntaxError) fail(`${file} is not valid JSON: ${error.message}`);
+      throw error;
+    }
+  }
+
+  const imageNames = [...new Set(Object.values(banners).flatMap((banner) => [banner.desktopImage, banner.mobileImage]).map(imageFileName))];
   if (imageNames.length > IMAGE_LIMITS.maxCount) fail(`at most ${IMAGE_LIMITS.maxCount} images are allowed`);
   let totalBytes = 0;
   const images = [];
@@ -187,7 +192,7 @@ async function readAndValidate(sourceRoot) {
     images.push({ name, path, ...details });
   }
   if (totalBytes > IMAGE_LIMITS.maxTotalBytes) fail("referenced images exceed the total size limit");
-  return { banner, images };
+  return { banners, images };
 }
 
 async function replacePayload(stagedBannerRoot, stagedImages, generatedRoot, generatedImages, failAfterFirstReplacement) {
@@ -219,7 +224,7 @@ async function replacePayload(stagedBannerRoot, stagedImages, generatedRoot, gen
 export async function ingestContent(sourceRoot, targetRoot, options = {}) {
   const source = resolve(sourceRoot);
   const target = resolve(targetRoot);
-  const { banner, images } = await readAndValidate(source);
+  const { banners, images } = await readAndValidate(source);
   const generatedRoot = join(target, "content", "generated", "hero");
   const generatedImages = join(target, "public", "images", "hero", "cms");
   const tempBase = join(target, `.content-ingest-${process.pid}`);
@@ -239,18 +244,20 @@ export async function ingestContent(sourceRoot, targetRoot, options = {}) {
   await mkdir(tempBannerRoot, { recursive: true });
   await mkdir(tempImages, { recursive: true });
   try {
-    const generatedBanner = {
-      ...banner,
-      desktopImage: `/images/hero/cms/${imageFileName(banner.desktopImage)}`,
-      mobileImage: `/images/hero/cms/${imageFileName(banner.mobileImage)}`,
-    };
-    await writeFile(join(tempBannerRoot, "banner.json"), `${JSON.stringify(generatedBanner, null, 2)}\n`, "utf8");
+    for (const [file, banner] of Object.entries(banners)) {
+      const generatedBanner = {
+        ...banner,
+        desktopImage: `/images/hero/cms/${imageFileName(banner.desktopImage)}`,
+        mobileImage: `/images/hero/cms/${imageFileName(banner.mobileImage)}`,
+      };
+      await writeFile(join(tempBannerRoot, file), `${JSON.stringify(generatedBanner, null, 2)}\n`, "utf8");
+    }
     for (const image of images) await copyFile(image.path, join(tempImages, image.name));
     await replacePayload(tempBannerRoot, tempImages, generatedRoot, generatedImages, options.failAfterFirstReplacement);
   } finally {
     await rm(tempBase, { recursive: true, force: true });
   }
-  return { validatorVersion: CONTENT_VALIDATOR_VERSION, banner: generatedRoot + "/banner.json", images: images.map((image) => image.name) };
+  return { validatorVersion: CONTENT_VALIDATOR_VERSION, banners: Object.keys(banners), images: images.map((image) => image.name) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {

@@ -94,7 +94,7 @@ jobs:
           const sha = /^[0-9a-f]{40}$/;
           if (identity.sourceCommitSha !== process.env.GITHUB_SHA) throw new Error("source provenance mismatch");
           if (!sha.test(identity.sourceCommitSha) || identity.contentCommitSha !== process.env.EXPECTED_CONTENT_SHA || !sha.test(identity.contentCommitSha)) throw new Error("content provenance mismatch");
-          if (identity.validatorVersion !== "1.0.0" || identity.provenance !== "verified" || identity.sourceState !== "clean-at-checkout-plus-validated-generated-content") throw new Error("invalid build provenance");
+          if (identity.validatorVersion !== "2.0.0" || identity.provenance !== "verified" || identity.sourceState !== "clean-at-checkout-plus-validated-generated-content") throw new Error("invalid build provenance");
           if (Number.isNaN(Date.parse(identity.buildTimestamp))) throw new Error("invalid build timestamp");
           NODE
 

@@ -1,4 +1,11 @@
-export const CONTENT_VALIDATOR_VERSION = "1.0.0";
+export const CONTENT_VALIDATOR_VERSION = "2.0.0";
+
+export const BANNER_FILES = [
+  "banner.json",
+  "wiper-blades.json",
+  "bulk-motor-oil.json",
+  "winter-fluid.json",
+];
 
 export const BANNER_KEYS = [
   "title",
@@ -9,7 +16,7 @@ export const BANNER_KEYS = [
 ];
 
 export const IMAGE_LIMITS = {
-  maxCount: 2,
+  maxCount: 8,
   maxFileBytes: 5 * 1024 * 1024,
   maxTotalBytes: 8 * 1024 * 1024,
   minWidth: 100,
