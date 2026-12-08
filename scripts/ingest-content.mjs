@@ -163,10 +163,9 @@ export async function readAndValidate(sourceRoot) {
   await inspectUnsafeEntries(imageRoot, new Set());
 
   const entries = (await readdir(join(sourceRoot, BANNER_SOURCE))).sort();
-  const isSingle = entries.length === 1 && entries[0] === "banner.json";
   const isComplete = BANNER_FILES.every((file) => entries.includes(file)) && entries.length === BANNER_FILES.length;
-  if (!isSingle && !isComplete) {
-    fail(`content/hero must contain banner.json alone or all ${BANNER_FILES.join(", ")}`);
+  if (!isComplete) {
+    fail(`content/hero must contain exactly ${BANNER_FILES.join(", ")}`);
   }
 
   const banners = {};

@@ -23,9 +23,9 @@ content repository.
 - `scripts/test-content-ingestion.mjs` contains positive and negative fixtures.
 - `scripts/write-build-identity.mjs` generates `public/wellcar-build.json`.
 - `content/fixtures/` contains trusted local build fixtures.
-- `src/lib/hero-slides.ts` imports the generated build input prepared from the
-  trusted baseline or validated CMS payload for the first slide.
-- The other three slides remain in the trusted source file unchanged.
+- `src/lib/hero-slides.ts` imports all four generated banner files. Baseline
+  mode supplies the tracked four-banner set; CMS mode requires the complete
+  validated four-banner payload.
 
 The generated CMS image namespace is isolated after validation. It cannot remove
 project images outside `public/images/hero/cms/`. The JSON and image directories
@@ -60,6 +60,11 @@ crash-atomic publication.
 ## Tests
 
 `npm run content:test`: **24 passed**.
+
+The strict-validation branch updates the package contract: one, two, and three
+banner CMS payloads are rejected, while the complete four-banner package is
+accepted. The rollback, path, MIME, decode, size, pixel, symlink, and payload
+limits remain unchanged.
 
 Covered negative cases include malformed JSON, missing and unknown fields,
 wrong types, text limits, control characters, path traversal, absolute paths,

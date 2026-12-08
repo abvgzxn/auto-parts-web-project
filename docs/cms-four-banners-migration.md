@@ -4,12 +4,11 @@
 
 Phase 1 is implemented in branch `feat/cms-four-banners`.
 
-The trusted content pipeline now accepts either:
-
-- `content/hero/banner.json` alone, with the other three banners supplied from
-  tracked baseline files;
-- the complete four-file package: `banner.json`, `wiper-blades.json`,
-  `bulk-motor-oil.json`, and `winter-fluid.json`.
+The trusted content pipeline requires the complete four-file CMS package:
+`banner.json`, `wiper-blades.json`, `bulk-motor-oil.json`, and
+`winter-fluid.json`. A CMS payload with one, two, or three banner files is
+rejected. Baseline mode remains independent and continues to generate all four
+tracked baseline banners without reading CMS content.
 
 All accepted JSON files use the existing five-field schema. Referenced images
 are validated together, copied into the isolated CMS image namespace, and the
@@ -31,12 +30,12 @@ order, and layout remain trusted application code.
 
 Completed in this branch:
 
-- expand the validator from one banner to one-or-four accepted banner files;
+- expand the validator to the complete four-banner package;
 - keep strict schema, path, MIME, decode, size, pixel, symlink, and payload
   checks;
 - add tracked baseline content for the three newly editable slides;
-- add CMS fallback behavior for a single-banner payload;
-- update build provenance to validator version `2.0.0`;
+- remove the temporary single-banner CMS fallback;
+- update build provenance to validator version `3.0.0`;
 - cover complete packages, incomplete packages, invalid fourth banners, and
   rollback behavior with automated tests.
 
@@ -59,6 +58,26 @@ After Phase 2 is verified:
 - verify content SHA, generated artifact, build identity, and E2E checks;
 - enable the agreed publication trigger only after a manual/rollback drill;
 - keep the existing baseline and Beget rollback path available.
+
+Strict validation for controlled publication is implemented in this branch:
+
+- CMS ingestion and CMS preparation require exactly the four known JSON files;
+- the validator and all provenance checks use version `3.0.0`;
+- baseline preparation remains a separate, deterministic recovery build;
+- incomplete CMS packages fail before generated content or CMS images are
+  replaced.
+
+#### Safe rollback order
+
+1. Stop or disable the content publication trigger before starting recovery.
+2. Use the existing protected `cms_mode=baseline` workflow from `main` and wait
+   for its production approval. This restores the tracked four-banner baseline;
+   it does not make an incomplete CMS package valid.
+3. If the deployed artifact must be restored instead, use
+   `scripts/beget/rollback.sh` with the exact backup ID from the successful
+   deployment. Do not copy CMS files manually or alter `wellcar-content`.
+4. Run the normal production smoke and manifest checks, then resume CMS
+   publication only with a newly approved complete four-banner content SHA.
 
 ## Verification
 
@@ -84,5 +103,5 @@ run in the mobile profile.
 - A process crash between the paired directory renames can expose an
   intermediate state; a pointer-based or deployment-level atomic boundary is
   still a future improvement.
-- The implementation supports a single CMS banner with baseline fallback, but
-  publication of all four CMS-managed banners requires the complete package.
+- CMS publication now rejects incomplete packages rather than supplying missing
+  banners from baseline.

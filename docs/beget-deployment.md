@@ -190,12 +190,13 @@ is documented rather than hidden; the next controlled run must use the new
 approved SHA. The remote lock still prevents concurrent releases and stale
 rollback over a newer active release.
 
-### First publication checklist
+### CMS publication checklist
 
-Before the first CMS run, restore the approved banner in the private
-`wellcar-content` repository. Confirm the title, description, alt text, and
-both referenced image paths against the current production banner. Remove the
-test title and test images; do not use the test commit as an approved SHA.
+Before each CMS run, confirm all four approved banner files in the private
+`wellcar-content` repository. Confirm their titles, descriptions, alt text, and
+referenced image paths. Remove test content and do not use a test commit as an
+approved SHA. An incomplete package is rejected; it is not completed from
+baseline.
 
 The source file is `content/hero/banner.json` and must contain exactly these
 fields:
