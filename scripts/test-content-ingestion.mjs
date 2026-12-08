@@ -11,8 +11,9 @@ const fixtures = join(root, "content", "fixtures");
 const imageSource = join(root, "public", "images", "hero", "batteries-banner.webp");
 const mobileImageSource = join(root, "public", "images", "hero", "batteries-mobile-v2.webp");
 const maxImageBytes = 5 * 1024 * 1024 + 1;
+const completeBannerFiles = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
 
-async function makePayload(name = "valid-banner.json", bannerFiles = ["banner.json"]) {
+async function makePayload(name = "valid-banner.json", bannerFiles = completeBannerFiles) {
   const base = await mkdir(join(tmpdir(), `wellcar-content-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`), { recursive: true });
   await mkdir(join(base, "content", "hero"), { recursive: true });
   await mkdir(join(base, "public", "images", "hero"), { recursive: true });
@@ -92,7 +93,7 @@ async function expectInvalid(mutator, message) {
   await rm(target, { recursive: true, force: true });
 }
 
-test("accepts a valid banner and replaces only the CMS namespace", async () => {
+test("accepts a complete CMS package and replaces only the CMS namespace", async () => {
   const source = await makePayload();
   const target = await makeTarget();
   const result = await ingestContent(source, target);
@@ -100,7 +101,9 @@ test("accepts a valid banner and replaces only the CMS namespace", async () => {
   assert.equal(banner.title, "Тестовый баннер");
   assert.equal(banner.desktopImage, "/images/hero/cms/fixture-desktop.webp");
   assert.equal(banner.mobileImage, "/images/hero/cms/fixture-mobile.webp");
-  assert.deepEqual(result.images.sort(), ["fixture-desktop.webp", "fixture-mobile.webp"]);
+  assert.equal(result.images.length, 8);
+  assert.ok(result.images.includes("fixture-desktop.webp"));
+  assert.ok(result.images.includes("fixture-mobile.webp"));
   await assert.rejects(() => readFile(join(target, "public", "images", "hero", "cms", "old.webp")));
   await rm(source, { recursive: true, force: true });
   await rm(target, { recursive: true, force: true });
@@ -132,15 +135,16 @@ test("accepts the complete four-banner package and validates all eight images", 
   await rm(target, { recursive: true, force: true });
 });
 
-test("rejects incomplete and unknown banner packages", async (t) => {
+test("rejects one, two, and three-banner packages", async (t) => {
   for (const files of [
+    ["banner.json"],
     ["banner.json", "wiper-blades.json"],
     ["banner.json", "wiper-blades.json", "bulk-motor-oil.json"],
   ]) {
     await t.test(`${files.length} banners`, async () => {
       const source = await makePayload("valid-banner.json", files);
       const target = await makeTarget();
-      await assert.rejects(() => ingestContent(source, target), /must contain banner.json alone or all/);
+      await assert.rejects(() => ingestContent(source, target), /must contain exactly/);
       await rm(source, { recursive: true, force: true });
       await rm(target, { recursive: true, force: true });
     });
@@ -166,32 +170,14 @@ test("a validation error in the fourth banner preserves the previous result", as
   await rm(target, { recursive: true, force: true });
 });
 
-test("adds baseline banners for a single CMS banner", async () => {
-  const { fixtureRoot, cmsBanner } = await makePrepareFixture();
+test("rejects a single-banner CMS build without baseline fallback", async () => {
+  const { fixtureRoot } = await makePrepareFixture();
   try {
-    execFileSync(process.execPath, ["scripts/prepare-content.mjs"], {
+    assert.throws(() => execFileSync(process.execPath, ["scripts/prepare-content.mjs"], {
       cwd: fixtureRoot,
       env: { ...process.env, WELLCAR_CONTENT_MODE: "cms" },
       stdio: "pipe",
-    });
-
-    const generatedRoot = join(fixtureRoot, "content", "generated", "hero");
-    const generatedFiles = await readdir(generatedRoot);
-    assert.deepEqual(generatedFiles.sort(), ["banner.json", "bulk-motor-oil.json", "winter-fluid.json", "wiper-blades.json"]);
-    assert.deepEqual(JSON.parse(await readFile(join(generatedRoot, "banner.json"), "utf8")), cmsBanner);
-
-    for (const file of ["wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"]) {
-      const baseline = JSON.parse(await readFile(join(fixtureRoot, "content", "baseline", "hero", file), "utf8"));
-      const generated = JSON.parse(await readFile(join(generatedRoot, file), "utf8"));
-      assert.deepEqual(generated, baseline);
-      for (const imagePath of [generated.desktopImage, generated.mobileImage]) {
-        await readFile(join(fixtureRoot, "public", imagePath));
-      }
-    }
-
-    for (const imagePath of [cmsBanner.desktopImage, cmsBanner.mobileImage]) {
-      await readFile(join(fixtureRoot, "public", imagePath));
-    }
+    }), /exactly/);
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }

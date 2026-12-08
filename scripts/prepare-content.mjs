@@ -39,9 +39,8 @@ async function copyBaseline() {
 
 async function validateCmsPayload() {
   const files = (await readdir(generatedRoot)).sort();
-  const isSingle = files.length === 1 && files[0] === "banner.json";
   const isComplete = files.length === BANNER_FILES.length && BANNER_FILES.every((file) => files.includes(file));
-  if (!isSingle && !isComplete) throw new Error("CMS generated content must contain one or all four banners");
+  if (!isComplete) throw new Error(`CMS generated content must contain exactly ${BANNER_FILES.join(", ")}`);
 
   for (const file of files) {
     await assertRegularFile(join(generatedRoot, file), `generated ${file}`);
@@ -53,9 +52,6 @@ async function validateCmsPayload() {
     }
   }
 
-  for (const file of BANNER_FILES.filter((entry) => !files.includes(entry))) {
-    await copyFile(join(baselineRoot, file), join(generatedRoot, file));
-  }
 }
 
 if (mode === "baseline") {
@@ -63,7 +59,7 @@ if (mode === "baseline") {
   console.log("Prepared baseline content");
 } else if (mode === "cms") {
   await validateCmsPayload();
-  console.log("Validated CMS content with trusted baseline fallback");
+  console.log("Validated complete CMS content");
 } else {
   throw new Error(`Unsupported WELLCAR_CONTENT_MODE: ${mode}`);
 }
