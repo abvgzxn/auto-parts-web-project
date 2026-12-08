@@ -1,0 +1,75 @@
+# CMS Admin Publication
+
+## Artifact
+
+The reproducible source is `cms-admin/`. It is outside `public/`, so the
+Next.js static export does not include or publish the CMS admin.
+
+The static admin files are copied to:
+
+```text
+/home/c/cyntaxl9/admin.well-car.ru/public_html/admin/
+```
+
+The existing OAuth runtime is separate:
+
+```text
+/home/c/cyntaxl9/admin.well-car.ru/public_html/oauth/
+/home/c/cyntaxl9/admin.well-car.ru/private/config.php
+/home/c/cyntaxl9/admin.well-car.ru/private/vendor/
+```
+
+Do not copy, replace, or commit the OAuth runtime, private config, Composer
+vendor directory, GitHub client secret, allowlist, or session state as part of
+an admin UI publication.
+
+## Local Checks
+
+Run the configuration contract test before staging:
+
+```bash
+node scripts/test-cms-admin-config.mjs
+```
+
+The test checks the GitHub backend, OAuth endpoint, private media paths, WebP
+processing, validator-aligned field limits, four fixed file entries, absence of
+PoC/local-backend settings, and absence of secret-like values.
+
+The installed Decap source used for the vendored bundle is `decap-cms@3.19.0`.
+The configuration intentionally uses only options already present in the
+working production configuration and the installed Decap 3.19.0 flow. In
+particular, it does not add unsupported `create` or `delete` keys. A `files`
+collection provides the fixed-entry behavior.
+
+## Staging and Publication
+
+1. Run the local configuration test.
+2. Build a temporary staging directory containing only `cms-admin/admin/`.
+3. Verify that staging contains no `oauth/`, `private/`, `.env`, key, token, or
+   content repository files.
+4. Record a recursive SHA-256 manifest for the staging files.
+5. On Beget, back up the current `public_html/admin/` directory outside the
+   public root with a timestamped identifier.
+6. Copy the staged admin directory to a temporary sibling directory on the
+   admin host.
+7. Verify `index.html`, `config.yml`, `cms.css`, `decap-cms.js`, and the bundle
+   manifest before activation.
+8. Rename the existing admin directory to the backup name, then rename the
+   staged directory to `public_html/admin/`.
+9. Check `/admin/`, `/admin/config.yml`, `/oauth/auth`, and `/oauth/callback`
+   without changing OAuth settings.
+10. Keep the previous admin directory until authenticated Decap verification
+    succeeds.
+
+This is a manual publication procedure. It must not be added as a CI/CD
+workflow and it does not invoke the main-site Beget deploy script.
+
+## Rollback
+
+If the admin UI fails, restore the previous `admin/` directory using the same
+temporary-directory and rename sequence. Do not roll back `/oauth/` unless the
+OAuth runtime itself was explicitly changed, which is outside this phase.
+
+After rollback, verify the existing OAuth redirect, allowlist behavior, and
+GitHub backend configuration. Keep the failed artifact and its manifest for
+diagnosis, but do not expose it under `/admin/`.

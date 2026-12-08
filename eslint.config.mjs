@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     "smoke-report/**",
     "test-results/**",
     "playwright/.cache/**",
+    "cms-admin/admin/**",
+    "staging/**",
   ]),
 ]);
 
