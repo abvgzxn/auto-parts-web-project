@@ -11,13 +11,19 @@ const imageSource = join(root, "public", "images", "hero", "batteries-banner.web
 const mobileImageSource = join(root, "public", "images", "hero", "batteries-mobile-v2.webp");
 const maxImageBytes = 5 * 1024 * 1024 + 1;
 
-async function makePayload(name = "valid-banner.json") {
+async function makePayload(name = "valid-banner.json", bannerFiles = ["banner.json"]) {
   const base = await mkdir(join(tmpdir(), `wellcar-content-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`), { recursive: true });
   await mkdir(join(base, "content", "hero"), { recursive: true });
   await mkdir(join(base, "public", "images", "hero"), { recursive: true });
-  await cp(join(fixtures, name), join(base, "content", "hero", "banner.json"));
-  await cp(imageSource, join(base, "public", "images", "hero", "fixture-desktop.webp"));
-  await cp(mobileImageSource, join(base, "public", "images", "hero", "fixture-mobile.webp"));
+  for (const file of bannerFiles) {
+    const suffix = file === "banner.json" ? "fixture" : file.replace(".json", "");
+    const value = JSON.parse(await readFile(join(fixtures, name), "utf8"));
+    value.desktopImage = `/images/hero/${suffix}-desktop.webp`;
+    value.mobileImage = `/images/hero/${suffix}-mobile.webp`;
+    await writeFile(join(base, "content", "hero", file), JSON.stringify(value));
+    await cp(imageSource, join(base, "public", "images", "hero", `${suffix}-desktop.webp`));
+    await cp(mobileImageSource, join(base, "public", "images", "hero", `${suffix}-mobile.webp`));
+  }
   return base;
 }
 
@@ -63,6 +69,56 @@ test("accepts changed fixture data", async () => {
   await ingestContent(source, target);
   const banner = JSON.parse(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"));
   assert.equal(banner.title, "Новый баннер CMS");
+  await rm(source, { recursive: true, force: true });
+  await rm(target, { recursive: true, force: true });
+});
+
+test("accepts the complete four-banner package and validates all eight images", async () => {
+  const files = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
+  const source = await makePayload("valid-banner.json", files);
+  const target = await makeTarget();
+  const result = await ingestContent(source, target);
+  assert.deepEqual(result.banners, [...files].sort());
+  assert.equal(result.images.length, 8);
+  for (const file of files) {
+    const banner = JSON.parse(await readFile(join(target, "content", "generated", "hero", file), "utf8"));
+    assert.match(banner.desktopImage, /\/images\/hero\/cms\//);
+    assert.match(banner.mobileImage, /\/images\/hero\/cms\//);
+  }
+  await rm(source, { recursive: true, force: true });
+  await rm(target, { recursive: true, force: true });
+});
+
+test("rejects incomplete and unknown banner packages", async (t) => {
+  for (const files of [
+    ["banner.json", "wiper-blades.json"],
+    ["banner.json", "wiper-blades.json", "bulk-motor-oil.json"],
+  ]) {
+    await t.test(`${files.length} banners`, async () => {
+      const source = await makePayload("valid-banner.json", files);
+      const target = await makeTarget();
+      await assert.rejects(() => ingestContent(source, target), /must contain banner.json alone or all/);
+      await rm(source, { recursive: true, force: true });
+      await rm(target, { recursive: true, force: true });
+    });
+  }
+  await t.test("unknown JSON", () => expectInvalid(async (source) => {
+    await writeFile(join(source, "content", "hero", "unknown.json"), "{}");
+  }, "unexpected executable or unsupported file"));
+});
+
+test("a validation error in the fourth banner preserves the previous result", async () => {
+  const files = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
+  const source = await makePayload("valid-banner.json", files);
+  const target = await makeTarget();
+  const before = await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8");
+  const invalid = join(source, "content", "hero", "winter-fluid.json");
+  const value = JSON.parse(await readFile(invalid, "utf8"));
+  value.desktopImage = "/images/hero/missing.webp";
+  await writeFile(invalid, JSON.stringify(value));
+  await assert.rejects(() => ingestContent(source, target), /referenced image/);
+  assert.equal(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"), before);
+  assert.equal(await readFile(join(target, "public", "images", "hero", "cms", "old.webp"), "utf8"), "old\n");
   await rm(source, { recursive: true, force: true });
   await rm(target, { recursive: true, force: true });
 });
