@@ -83,7 +83,7 @@ Strict validation for controlled publication is implemented in this branch:
 
 The already completed verification for this phase was:
 
-- content ingestion: 30 assertions passed;
+- content ingestion: 32/32 assertions passed;
 - lint, TypeScript check, static build: passed;
 - full Playwright E2E: 78 passed, 2 skipped.
 

@@ -1,5 +1,11 @@
 # Local Content Ingestion PoC
 
+> Historical note: this report records the original PoC state and results. Its
+> `24 passed` test count and production `NO-GO` verdict predate strict
+> four-banner validation and the controlled CMS publication work. The current
+> contract and verification status are maintained in
+> [CMS Migration: Four Hero Banners](cms-four-banners-migration.md).
+
 ## Verdict
 
 **GO for a limited PoC workflow after the Environment secret and branch rule are
@@ -57,7 +63,7 @@ crash-atomic publication.
 - Unreferenced ordinary images are ignored; unsupported or executable files are
   rejected.
 
-## Tests
+## Historical Tests
 
 `npm run content:test`: **24 passed**.
 
