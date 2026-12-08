@@ -1,0 +1,109 @@
+backend:
+  name: github
+  repo: abvgzxn/wellcar-content
+  branch: main
+  base_url: https://admin.well-car.ru
+  auth_endpoint: oauth/auth
+
+locale: ru
+site_url: https://well-car.ru
+display_url: https://well-car.ru
+show_preview_links: false
+
+media_folder: public/images/hero
+public_folder: /images/hero
+
+media_processing:
+  enabled: true
+  format:
+    enabled: true
+    default: webp
+  quality: 85
+  strip_metadata: true
+
+collections:
+  - name: homepage_banners
+    label: Баннеры главной страницы
+    description: Четыре фиксированных баннера главной страницы
+    delete: false
+    files:
+      - file: content/hero/banner.json
+        label: Аккумуляторы
+        name: batteries
+        editor:
+          preview: true
+        fields: &banner_fields
+          - label: Заголовок
+            name: title
+            widget: string
+            required: true
+            hint: От 5 до 120 символов.
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{5,120}$', 'Введите от 5 до 120 символов без управляющих символов.']
+          - label: Описание
+            name: description
+            widget: text
+            required: true
+            hint: От 20 до 300 символов, без управляющих символов.
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{20,300}$', 'Введите от 20 до 300 символов без управляющих символов.']
+          - label: Альтернативный текст изображения
+            name: imageAlt
+            widget: string
+            required: true
+            hint: От 5 до 160 символов.
+            pattern: ['^(?![\s\S]*[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f])[\s\S]{5,160}$', 'Введите от 5 до 160 символов без управляющих символов.']
+          - label: Desktop-изображение
+            name: desktopImage
+            widget: image
+            required: true
+            choose_url: false
+            hint: JPG, PNG или WebP, до 5 MiB. Общий лимит пакета проверяет validator.
+            media_processing:
+              enabled: true
+              format:
+                enabled: true
+                default: webp
+              quality: 85
+              strip_metadata: true
+              width: 1100
+              height: 900
+              aspect_ratio: 11x9
+            media_library:
+              config:
+                max_file_size: 5242880
+          - label: Mobile-изображение
+            name: mobileImage
+            widget: image
+            required: true
+            choose_url: false
+            hint: JPG, PNG или WebP, до 5 MiB. Общий лимит пакета проверяет validator.
+            media_processing:
+              enabled: true
+              format:
+                enabled: true
+                default: webp
+              quality: 85
+              strip_metadata: true
+              width: 640
+              height: 360
+              aspect_ratio: 16x9
+            media_library:
+              config:
+                max_file_size: 5242880
+      - file: content/hero/wiper-blades.json
+        label: Стеклоочистители
+        name: wiper_blades
+        editor:
+          preview: true
+        fields: *banner_fields
+      - file: content/hero/bulk-motor-oil.json
+        label: Моторные масла
+        name: motor_oil
+        editor:
+          preview: true
+        fields: *banner_fields
+      - file: content/hero/winter-fluid.json
+        label: Стеклоомывающая жидкость
+        name: winter_fluid
+        editor:
+          preview: true
+        fields: *banner_fields
