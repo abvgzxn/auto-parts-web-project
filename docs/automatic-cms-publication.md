@@ -17,9 +17,12 @@ read-only Environment token, check out the exact SHA, and pass the repository
 through the existing validator and ingestion code. Content is data only; no
 code from `wellcar-content` is executed.
 
-The CMS validator version is `3.0.0` and requires exactly the four known hero
+The CMS validator version is `4.0.0` and requires exactly the four known hero
 JSON files. Incomplete packages fail closed before generated content or CMS
-images are replaced. Baseline recovery remains a separate build mode.
+images are replaced. Media values may be repository-relative
+`images/hero/<filename>` or legacy `/images/hero/<filename>`; the trusted
+validator normalizes both forms before ingestion. Baseline recovery remains a
+separate build mode.
 
 ## Schedule
 

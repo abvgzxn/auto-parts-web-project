@@ -4,6 +4,12 @@
 
 Phase 1 is implemented in branch `feat/cms-four-banners`.
 
+Validator 4.0.0 accepts both repository-relative
+`images/hero/<filename>` and legacy `/images/hero/<filename>` media values. Raw
+values are validated before normalization to one internal
+`/images/hero/<filename>` representation; generated CMS output remains
+`/images/hero/cms/<filename>`.
+
 The trusted content pipeline requires the complete four-file CMS package:
 `banner.json`, `wiper-blades.json`, `bulk-motor-oil.json`, and
 `winter-fluid.json`. A CMS payload with one, two, or three banner files is
@@ -35,7 +41,7 @@ Completed in this branch:
   checks;
 - add tracked baseline content for the three newly editable slides;
 - remove the temporary single-banner CMS fallback;
-- update build provenance to validator version `3.0.0`;
+- update build provenance to validator version `4.0.0`;
 - cover complete packages, incomplete packages, invalid fourth banners, and
   rollback behavior with automated tests.
 
@@ -62,7 +68,7 @@ After Phase 2 is verified:
 Strict validation for controlled publication is implemented in this branch:
 
 - CMS ingestion and CMS preparation require exactly the four known JSON files;
-- the validator and all provenance checks use version `3.0.0`;
+- the validator and all provenance checks use version `4.0.0`;
 - baseline preparation remains a separate, deterministic recovery build;
 - incomplete CMS packages fail before generated content or CMS images are
   replaced.

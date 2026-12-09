@@ -4,7 +4,7 @@ import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, writeF
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { BANNER_FILES, BANNER_KEYS, BANNER_LIMITS, CONTENT_VALIDATOR_VERSION, IMAGE_LIMITS, PAYLOAD_LIMITS, imageFileName, isAllowedImagePath } from "./content-schema.mjs";
+import { BANNER_FILES, BANNER_KEYS, BANNER_LIMITS, CONTENT_VALIDATOR_VERSION, IMAGE_LIMITS, PAYLOAD_LIMITS, imageFileName, normalizeImagePath } from "./content-schema.mjs";
 
 const BANNER_SOURCE = join("content", "hero");
 const IMAGE_SOURCE = join("public", "images", "hero");
@@ -65,13 +65,15 @@ function parseBanner(value) {
   assertText(value.title, "title", BANNER_LIMITS.title);
   assertText(value.description, "description", BANNER_LIMITS.description);
   assertText(value.imageAlt, "imageAlt", BANNER_LIMITS.imageAlt);
+  const normalized = { ...value };
   for (const field of ["desktopImage", "mobileImage"]) {
-    if (typeof value[field] !== "string") fail(`${field} must be a string`);
-    if (!isAllowedImagePath(value[field])) fail(`${field} must be a relative /images/hero/*.png|*.jpg|*.jpeg|*.webp URL`);
+    const path = normalizeImagePath(value[field]);
+    if (!path) fail(`${field} must be images/hero/<filename> or /images/hero/<filename> with a supported image extension`);
+    normalized[field] = path;
   }
-  const imagePaths = [value.desktopImage, value.mobileImage];
+  const imagePaths = [normalized.desktopImage, normalized.mobileImage];
   if (new Set(imagePaths).size > IMAGE_LIMITS.maxCount) fail(`at most ${IMAGE_LIMITS.maxCount} images are allowed`);
-  return value;
+  return normalized;
 }
 
 function expectedMime(extension) {

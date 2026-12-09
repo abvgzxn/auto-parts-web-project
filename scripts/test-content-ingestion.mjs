@@ -13,15 +13,16 @@ const mobileImageSource = join(root, "public", "images", "hero", "batteries-mobi
 const maxImageBytes = 5 * 1024 * 1024 + 1;
 const completeBannerFiles = ["banner.json", "wiper-blades.json", "bulk-motor-oil.json", "winter-fluid.json"];
 
-async function makePayload(name = "valid-banner.json", bannerFiles = completeBannerFiles) {
+async function makePayload(name = "valid-banner.json", bannerFiles = completeBannerFiles, pathStyle = "legacy") {
   const base = await mkdir(join(tmpdir(), `wellcar-content-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`), { recursive: true });
   await mkdir(join(base, "content", "hero"), { recursive: true });
   await mkdir(join(base, "public", "images", "hero"), { recursive: true });
   for (const file of bannerFiles) {
     const suffix = file === "banner.json" ? "fixture" : file.replace(".json", "");
     const value = JSON.parse(await readFile(join(fixtures, name), "utf8"));
-    value.desktopImage = `/images/hero/${suffix}-desktop.webp`;
-    value.mobileImage = `/images/hero/${suffix}-mobile.webp`;
+    const prefix = pathStyle === "new" ? "images/hero" : "/images/hero";
+    value.desktopImage = `${prefix}/${suffix}-desktop.webp`;
+    value.mobileImage = `${prefix}/${suffix}-mobile.webp`;
     await writeFile(join(base, "content", "hero", file), JSON.stringify(value));
     await cp(imageSource, join(base, "public", "images", "hero", `${suffix}-desktop.webp`));
     await cp(mobileImageSource, join(base, "public", "images", "hero", `${suffix}-mobile.webp`));
@@ -117,6 +118,57 @@ test("accepts changed fixture data", async () => {
   assert.equal(banner.title, "Новый баннер CMS");
   await rm(source, { recursive: true, force: true });
   await rm(target, { recursive: true, force: true });
+});
+
+test("accepts legacy, new, and mixed media path contracts", async (t) => {
+  for (const [label, pathStyle] of [["legacy", "legacy"], ["new", "new"]]) {
+    await t.test(`fully ${label} payload`, async () => {
+      const source = await makePayload("valid-banner.json", completeBannerFiles, pathStyle);
+      const target = await makeTarget();
+      await ingestContent(source, target);
+      const banner = JSON.parse(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"));
+      assert.equal(banner.desktopImage, "/images/hero/cms/fixture-desktop.webp");
+      assert.equal(banner.mobileImage, "/images/hero/cms/fixture-mobile.webp");
+      await rm(source, { recursive: true, force: true });
+      await rm(target, { recursive: true, force: true });
+    });
+  }
+
+  await t.test("mixed payload", async () => {
+    const source = await makePayload("valid-banner.json", completeBannerFiles, "new");
+    const path = join(source, "content", "hero", "banner.json");
+    const value = JSON.parse(await readFile(path));
+    value.mobileImage = "/images/hero/fixture-mobile.webp";
+    await writeFile(path, JSON.stringify(value));
+    const target = await makeTarget();
+    await ingestContent(source, target);
+    const banner = JSON.parse(await readFile(join(target, "content", "generated", "hero", "banner.json"), "utf8"));
+    assert.equal(banner.desktopImage, "/images/hero/cms/fixture-desktop.webp");
+    assert.equal(banner.mobileImage, "/images/hero/cms/fixture-mobile.webp");
+    await rm(source, { recursive: true, force: true });
+    await rm(target, { recursive: true, force: true });
+  });
+});
+
+test("legacy and new media contracts produce identical generated output", async () => {
+  const legacySource = await makePayload("valid-banner.json", completeBannerFiles, "legacy");
+  const newSource = await makePayload("valid-banner.json", completeBannerFiles, "new");
+  const legacyTarget = await makeTarget();
+  const newTarget = await makeTarget();
+  await ingestContent(legacySource, legacyTarget);
+  await ingestContent(newSource, newTarget);
+  assert.deepEqual(
+    await snapshotDirectory(join(legacyTarget, "content", "generated", "hero")),
+    await snapshotDirectory(join(newTarget, "content", "generated", "hero")),
+  );
+  assert.deepEqual(
+    await snapshotDirectory(join(legacyTarget, "public", "images", "hero", "cms")),
+    await snapshotDirectory(join(newTarget, "public", "images", "hero", "cms")),
+  );
+  await rm(legacySource, { recursive: true, force: true });
+  await rm(newSource, { recursive: true, force: true });
+  await rm(legacyTarget, { recursive: true, force: true });
+  await rm(newTarget, { recursive: true, force: true });
 });
 
 test("accepts the complete four-banner package and validates all eight images", async () => {
@@ -229,13 +281,28 @@ test("rejects unsafe paths and missing images", async (t) => {
     const value = JSON.parse(await readFile(path));
     value.desktopImage = "/images/hero/../secret.webp";
     await writeFile(path, JSON.stringify(value));
-  }, "relative /images/hero"));
+  }, "images/hero/<filename>"));
   await t.test("absolute filesystem path", () => expectInvalid(async (source) => {
     const path = join(source, "content", "hero", "banner.json");
     const value = JSON.parse(await readFile(path));
     value.desktopImage = "/etc/passwd";
     await writeFile(path, JSON.stringify(value));
-  }, "relative /images/hero"));
+  }, "images/hero/<filename>"));
+  for (const [label, invalidPath] of [
+    ["absolute URL", "https://example.com/images/hero/fixture-desktop.webp"],
+    ["double slash", "/images//hero/fixture-desktop.webp"],
+    ["backslash", "\\images\\hero\\fixture-desktop.webp"],
+    ["encoded traversal", "/images/hero/%2e%2e/secret.webp"],
+    ["query string", "/images/hero/fixture-desktop.webp?x=1"],
+    ["fragment", "/images/hero/fixture-desktop.webp#x"],
+  ]) {
+    await t.test(label, () => expectInvalid(async (source) => {
+      const path = join(source, "content", "hero", "banner.json");
+      const value = JSON.parse(await readFile(path));
+      value.desktopImage = invalidPath;
+      await writeFile(path, JSON.stringify(value));
+    }, "images/hero/<filename>"));
+  }
   await t.test("missing image", () => expectInvalid(async (source) => {
     await rm(join(source, "public", "images", "hero", "fixture-desktop.webp"));
   }, "referenced image"));
