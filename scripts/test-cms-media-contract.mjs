@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import yaml from "js-yaml";
 import { chromium } from "@playwright/test";
 
 const root = resolve(import.meta.dirname, "..");
 const adminRoot = resolve(root, "cms-admin/admin");
-const sourceImage = await readFile(resolve(root, "public/images/hero/batteries-mobile-v2.webp"));
+const expectedContentSha = "3476292da6dd725d974b0a1607b25760774d7e37";
+const contentRootArgument = process.argv[2] ?? process.env.CMS_MEDIA_CONTENT_ROOT;
+const mode = contentRootArgument ? "real-content" : "fixture";
+const contentRoot = contentRootArgument ? resolve(contentRootArgument) : root;
 const entryFiles = [
   ["banner.json", "batteries"],
   ["wiper-blades.json", "wiper_blades"],
@@ -15,11 +20,32 @@ const entryFiles = [
   ["winter-fluid.json", "winter_fluid"],
 ];
 const entries = Object.fromEntries(await Promise.all(entryFiles.map(async ([file, name]) => {
-  const entry = JSON.parse(await readFile(resolve(root, "content/baseline/hero", file), "utf8"));
-  for (const field of ["desktopImage", "mobileImage"]) entry[field] = entry[field].slice(1);
+  const entry = JSON.parse(await readFile(resolve(contentRoot, contentRootArgument ? "content/hero" : "content/baseline/hero", file), "utf8"));
+  if (!contentRootArgument) {
+    for (const field of ["desktopImage", "mobileImage"]) entry[field] = entry[field].slice(1);
+  }
   return [file, { name, entry }];
 })));
-const imageNames = Object.values(entries).flatMap(({ entry }) => [entry.desktopImage, entry.mobileImage].map((path) => path.slice("images/hero/".length)));
+const imageRecords = new Map();
+for (const { entry } of Object.values(entries)) {
+  for (const field of ["desktopImage", "mobileImage"]) {
+    const publicPath = entry[field];
+    assert.match(publicPath, /^images\/hero\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.webp$/i, `${field} must use the migrated relative media contract`);
+    const name = publicPath.slice("images/hero/".length);
+    const imagePath = resolve(contentRoot, "public/images/hero", name);
+    const bytes = await readFile(imagePath);
+    const actualHash = createHash("sha256").update(bytes).digest("hex");
+    imageRecords.set(name, { bytes, sha256: actualHash });
+  }
+}
+const imageNames = [...imageRecords.keys()];
+if (contentRootArgument) {
+  const actualSha = execFileSync("git", ["-C", contentRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  assert.equal(actualSha, expectedContentSha, `real content checkout must be ${expectedContentSha}`);
+  assert.equal(execFileSync("git", ["-C", contentRoot, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8" }), "", "real content checkout must be clean");
+} else {
+  await stat(resolve(root, "content/baseline/hero"));
+}
 for (const file of ["config.yml", "decap-cms.js", "cms.js", "cms.css"]) {
   await access(resolve(adminRoot, file)).catch(() => { throw new Error(`CMS regression fixture is missing: cms-admin/admin/${file}`); });
 }
@@ -74,8 +100,14 @@ const server = createServer(async (request, response) => {
     } catch {}
   }
   if (path.startsWith("/asset/")) {
+    const image = imageRecords.get(path.slice("/asset/".length));
+    if (!image) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
     response.writeHead(200, { "Content-Type": "image/webp" });
-    response.end(sourceImage);
+    response.end(image.bytes);
     return;
   }
   response.writeHead(404);
@@ -86,9 +118,14 @@ const address = await new Promise((done) => server.listen(0, "127.0.0.1", () => 
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const fallbackRequests = [];
+const adminOrigin = `http://127.0.0.1:${address.port}`;
 page.on("request", (request) => {
-  const path = new URL(request.url()).pathname;
-  if (path.startsWith("/images/hero/") || path.startsWith("/public/images/hero/")) fallbackRequests.push(request.url());
+  const url = new URL(request.url());
+  let path = url.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {}
+  if (url.origin === adminOrigin && path.includes("/images/hero/")) fallbackRequests.push(request.url());
 });
 
 function card(name) {
@@ -97,19 +134,50 @@ function card(name) {
 
 async function waitForPreview() {
   await page.waitForFunction(() => [...document.images].filter((image) => image.src.startsWith("blob:")).length >= 2 && [...document.images].filter((image) => image.src.startsWith("blob:")).every((image) => image.complete && image.naturalWidth > 0));
-  return page.locator("img").evaluateAll((images) => images.filter((image) => image.src.startsWith("blob:")).map((image) => image.naturalWidth));
+  return page.locator("img").evaluateAll(async (images) => Promise.all(images.filter((image) => image.src.startsWith("blob:")).map(async (image) => {
+    const bytes = await fetch(image.src).then((response) => response.arrayBuffer());
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return {
+      naturalWidth: image.naturalWidth,
+      sha256: [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join(""),
+    };
+  })));
 }
+
+function assertPreviewMatchesExpected(preview, expectedHashes, label) {
+  assert.equal(preview.length, expectedHashes.length, `${label} preview count mismatch`);
+  assert.ok(preview.every(({ naturalWidth }) => naturalWidth > 0), `${label} preview has zero naturalWidth`);
+  assert.deepEqual(preview.map(({ sha256 }) => sha256).sort(), [...expectedHashes].sort(), `${label} preview image content mismatch`);
+}
+
+function assertNoAdminHeroMediaRequests(requests) {
+  const invalid = requests.filter((request) => {
+    const url = new URL(request);
+    let path = url.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch {}
+    return url.origin === adminOrigin && path.includes("/images/hero/");
+  });
+  assert.deepEqual(invalid, [], `unexpected admin-origin hero media requests: ${invalid.join(", ")}`);
+}
+
+assert.throws(
+  () => assertNoAdminHeroMediaRequests([`${adminOrigin}/admin/images/hero/substituted.webp`]),
+  /unexpected admin-origin hero media requests/,
+  "admin-origin hero media regression must fail",
+);
 
 try {
   const entryUrl = `http://127.0.0.1:${address.port}/admin/#/collections/homepage_banners/entries/batteries`;
   await page.goto(`http://127.0.0.1:${address.port}/admin/`);
   await page.getByRole("button", { name: "Войти" }).click();
   const previews = {};
-  for (const { name } of Object.values(entries)) {
+  for (const { name, entry } of Object.values(entries)) {
     await page.goto(`http://127.0.0.1:${address.port}/admin/#/collections/homepage_banners/entries/${name}`);
     previews[name] = await waitForPreview();
-    assert.equal(previews[name].length, 2);
-    assert.ok(previews[name].every((width) => width > 0));
+    const expectedHashes = [entry.desktopImage, entry.mobileImage].map((path) => imageRecords.get(path.slice("images/hero/".length)).sha256);
+    assertPreviewMatchesExpected(previews[name], expectedHashes, name);
   }
 
   const initialImages = previews.batteries;
@@ -130,13 +198,17 @@ try {
 
   await page.goto(entryUrl);
   const reopened = await waitForPreview();
-  assert.equal(reopened.length, 2);
-  assert.ok(reopened.every((width) => width > 0));
-  assert.deepEqual(fallbackRequests, []);
-  console.log(`CMS existing-media regression PASS: initial=${initialImages.join(",")}, reopened=${reopened.join(",")}`);
+  assertPreviewMatchesExpected(reopened, [entries["banner.json"].entry.desktopImage, entries["banner.json"].entry.mobileImage].map((path) => imageRecords.get(path.slice("images/hero/".length)).sha256), "batteries reopened");
+  assertNoAdminHeroMediaRequests(fallbackRequests);
+  assert.throws(
+    () => assertPreviewMatchesExpected(reopened, [reopened[0].sha256, "0".repeat(64)], "substituted image"),
+    /preview image content mismatch/,
+    "image substitution regression must fail",
+  );
+  console.log(`CMS existing-media regression PASS: mode=${mode}, entries=${Object.keys(previews).length}, images=${Object.values(previews).reduce((count, preview) => count + preview.length, 0)}, initial=${initialImages.map(({ naturalWidth }) => naturalWidth).join(",")}, reopened=${reopened.map(({ naturalWidth }) => naturalWidth).join(",")}`);
 
   await page.getByRole("button", { name: "Выберите другое изображение" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles({ name: "new-test.webp", mimeType: "image/webp", buffer: sourceImage });
+  await page.locator('input[type="file"]').setInputFiles({ name: "new-test.webp", mimeType: "image/webp", buffer: imageRecords.get("batteries-mobile-v2.webp").bytes });
   await page.getByText("new-test.webp", { exact: true }).waitFor();
   await card("new-test.webp").locator("img").waitFor();
   console.log("CMS upload -> select -> save SKIP: test-repo exposes the uploaded asset as draft media and does not enable selection.");

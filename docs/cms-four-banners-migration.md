@@ -2,7 +2,7 @@
 
 ## Current State
 
-Phase 1 is implemented in branch `feat/cms-four-banners`.
+Phase 1 was implemented in branch `feat/cms-four-banners`.
 
 Validator 4.0.0 accepts both repository-relative
 `images/hero/<filename>` and legacy `/images/hero/<filename>` media values. Raw
@@ -30,6 +30,20 @@ The four carousel slides now read their editable title, description, image, and
 alt text from generated content. Existing eyebrow text, CTA labels, CTA URLs,
 order, and layout remain trusted application code.
 
+## Current Implementation
+
+Phase 2 is implemented in the current CMS admin artifact. The production Decap
+configuration uses `media_folder: public/images/hero` and the repository-relative
+`public_folder: images/hero`. It keeps the GitHub backend, OAuth endpoints, four
+fixed file entries, restricted image widgets, and the existing publication and
+rollback procedures.
+
+The media contract harness runs in two modes: an autonomous fixture mode for
+local and public CI checks, and an optional real-content mode for a local
+checkout of the private content repository. The real-content mode verifies the
+exact checkout SHA and uses its JSON and image bytes without rewriting media
+paths. Neither mode claims that a production GitHub upload has been completed.
+
 ## Migration Plan
 
 ### Phase 1: Trusted ingestion
@@ -47,17 +61,21 @@ Completed in this branch:
 
 ### Phase 2: Decap CMS configuration
 
-Not included in this branch:
+Completed in the current implementation:
 
-- add four fixed Decap CMS collections/forms with stable filenames;
-- configure and verify the corresponding private media paths;
-- test authenticated editing and media reopening in the admin UI;
-- keep CMS publishing disabled until the private repository and Environment
-  secret are confirmed.
+- four fixed Decap CMS file entries with stable filenames;
+- repository-relative `public_folder` with repository `media_folder`;
+- fixture and optional real-content tests for authenticated media reopening;
+- explicit upload `SKIP` in the test-repository harness until the real GitHub
+  backend is verified.
+
+Production CMS publication remains a separate controlled operation. This
+document does not claim that a real GitHub upload or a new production admin
+artifact publication has completed.
 
 ### Phase 3: Controlled publication
 
-After Phase 2 is verified:
+When separately approved after Phase 2 verification:
 
 - run the ingestion workflow against a read-only checkout of the private
   content repository;
