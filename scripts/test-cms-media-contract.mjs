@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { access, readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import yaml from "js-yaml";
+import sharp from "sharp";
 import { chromium } from "@playwright/test";
 
 const root = resolve(import.meta.dirname, "..");
@@ -118,6 +119,9 @@ const address = await new Promise((done) => server.listen(0, "127.0.0.1", () => 
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const fallbackRequests = [];
+const failedCmsAssets = [];
+const cmsRuntimeErrors = [];
+const requestedCmsAssets = new Set();
 const adminOrigin = `http://127.0.0.1:${address.port}`;
 page.on("request", (request) => {
   const url = new URL(request.url());
@@ -127,18 +131,35 @@ page.on("request", (request) => {
   } catch {}
   if (url.origin === adminOrigin && path.includes("/images/hero/")) fallbackRequests.push(request.url());
 });
+page.on("response", (response) => {
+  const url = new URL(response.url());
+  if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname) && response.status() >= 400) {
+    failedCmsAssets.push(`${response.status()} ${url.pathname}`);
+  }
+});
+page.on("request", (request) => {
+  const url = new URL(request.url());
+  if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname)) requestedCmsAssets.add(url.pathname);
+});
+page.on("pageerror", (error) => cmsRuntimeErrors.push(error.message));
+page.on("console", (message) => {
+  if (message.type() === "error") cmsRuntimeErrors.push(message.text());
+});
 
-function card(name) {
-  return page.locator('div[tabindex="0"]').filter({ hasText: name }).last();
+function card(name, targetPage = page) {
+  return targetPage.locator('div[tabindex="0"]').filter({ hasText: name }).last();
 }
 
-async function waitForPreview() {
-  await page.waitForFunction(() => [...document.images].filter((image) => image.src.startsWith("blob:")).length >= 2 && [...document.images].filter((image) => image.src.startsWith("blob:")).every((image) => image.complete && image.naturalWidth > 0));
-  return page.locator("img").evaluateAll(async (images) => Promise.all(images.filter((image) => image.src.startsWith("blob:")).map(async (image) => {
+async function waitForPreview(targetPage = page) {
+  await targetPage.waitForFunction(() => [...document.images].filter((image) => image.src.startsWith("blob:")).length >= 2 && [...document.images].filter((image) => image.src.startsWith("blob:")).every((image) => image.complete && image.naturalWidth > 0));
+  return targetPage.locator("img").evaluateAll(async (images) => Promise.all(images.filter((image) => image.src.startsWith("blob:")).map(async (image) => {
     const bytes = await fetch(image.src).then((response) => response.arrayBuffer());
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     return {
       naturalWidth: image.naturalWidth,
+      naturalHeight: image.naturalHeight,
+      mime: (await fetch(image.src).then((response) => response.blob())).type,
+      isWebp: new Uint8Array(bytes).length >= 12 && new TextDecoder().decode(new Uint8Array(bytes, 0, 4)) === "RIFF" && new TextDecoder().decode(new Uint8Array(bytes, 8, 4)) === "WEBP",
       sha256: [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join(""),
     };
   })));
@@ -146,7 +167,8 @@ async function waitForPreview() {
 
 function assertPreviewMatchesExpected(preview, expectedHashes, label) {
   assert.equal(preview.length, expectedHashes.length, `${label} preview count mismatch`);
-  assert.ok(preview.every(({ naturalWidth }) => naturalWidth > 0), `${label} preview has zero naturalWidth`);
+  assert.ok(preview.every(({ naturalWidth, naturalHeight }) => naturalWidth > 0 && naturalHeight > 0), `${label} preview has invalid decoded dimensions`);
+  assert.ok(preview.every(({ mime, isWebp }) => mime === "image/webp" && isWebp), `${label} preview bytes are not WebP`);
   assert.deepEqual(preview.map(({ sha256 }) => sha256).sort(), [...expectedHashes].sort(), `${label} preview image content mismatch`);
 }
 
@@ -200,17 +222,98 @@ try {
   const reopened = await waitForPreview();
   assertPreviewMatchesExpected(reopened, [entries["banner.json"].entry.desktopImage, entries["banner.json"].entry.mobileImage].map((path) => imageRecords.get(path.slice("images/hero/".length)).sha256), "batteries reopened");
   assertNoAdminHeroMediaRequests(fallbackRequests);
+  assert.deepEqual(failedCmsAssets, [], `vendored Decap chunks or WASM failed to load: ${failedCmsAssets.join(", ")}`);
+  assert.deepEqual(cmsRuntimeErrors.filter((message) => /ChunkLoadError|\.wasm|failed to fetch dynamically imported module/i.test(message)), [], `Decap chunk or WASM runtime error: ${cmsRuntimeErrors.join("; ")}`);
   assert.throws(
     () => assertPreviewMatchesExpected(reopened, [reopened[0].sha256, "0".repeat(64)], "substituted image"),
     /preview image content mismatch/,
     "image substitution regression must fail",
   );
-  console.log(`CMS existing-media regression PASS: mode=${mode}, entries=${Object.keys(previews).length}, images=${Object.values(previews).reduce((count, preview) => count + preview.length, 0)}, initial=${initialImages.map(({ naturalWidth }) => naturalWidth).join(",")}, reopened=${reopened.map(({ naturalWidth }) => naturalWidth).join(",")}`);
+  console.log(`CMS existing-media regression PASS: mode=${mode}, entries=${Object.keys(previews).length}, images=${Object.values(previews).reduce((count, preview) => count + preview.length, 0)}, initial=${initialImages.map(({ naturalWidth, naturalHeight }) => `${naturalWidth}x${naturalHeight}`).join(",")}, reopened=${reopened.map(({ naturalWidth, naturalHeight }) => `${naturalWidth}x${naturalHeight}`).join(",")}, runtime-assets=${failedCmsAssets.length} failures`);
 
   await page.getByRole("button", { name: "Выберите другое изображение" }).first().click();
-  await page.locator('input[type="file"]').setInputFiles({ name: "new-test.webp", mimeType: "image/webp", buffer: imageRecords.get("batteries-mobile-v2.webp").bytes });
-  await page.getByText("new-test.webp", { exact: true }).waitFor();
-  await card("new-test.webp").locator("img").waitFor();
+  const controlledPng = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#286090" } }).png().toBuffer();
+  await page.locator('input[type="file"]').setInputFiles({ name: "Картинка 640х360 !.png", mimeType: "image/png", buffer: controlledPng });
+  await page.getByText(/640-360.*\.webp/, { exact: false }).last().waitFor();
+  const uploadedCard = card("640-360");
+  await uploadedCard.locator("img").waitFor();
+  const uploadedBytes = await uploadedCard.locator("img").evaluate(async (image) => {
+    const blob = await fetch(image.src).then((response) => response.blob());
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bitmap = await createImageBitmap(blob);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      mime: blob.type,
+      isWebp: new TextDecoder().decode(bytes.slice(0, 4)) === "RIFF" && new TextDecoder().decode(bytes.slice(8, 12)) === "WEBP",
+      size: bytes.length,
+    };
+  });
+  assert.equal(uploadedBytes.width, 1100, "desktop upload width must come from decoded WebP bytes");
+  assert.equal(uploadedBytes.height, 900, "desktop upload height must come from decoded WebP bytes");
+  assert.equal(uploadedBytes.mime, "image/webp", "desktop upload MIME must come from the processed Blob");
+  assert.ok(uploadedBytes.isWebp && uploadedBytes.size > 0, "desktop upload must contain actual WebP bytes");
+
+  const mobilePage = await browser.newPage();
+  mobilePage.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname)) requestedCmsAssets.add(url.pathname);
+    let path = url.pathname;
+    try { path = decodeURIComponent(path); } catch {}
+    if (url.origin === adminOrigin && path.includes("/images/hero/")) fallbackRequests.push(request.url());
+  });
+  mobilePage.on("response", (response) => {
+    const url = new URL(response.url());
+    if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname) && response.status() >= 400) failedCmsAssets.push(`${response.status()} ${url.pathname}`);
+  });
+  mobilePage.on("pageerror", (error) => cmsRuntimeErrors.push(error.message));
+  mobilePage.on("console", (message) => { if (message.type() === "error") cmsRuntimeErrors.push(message.text()); });
+  await mobilePage.goto(`http://127.0.0.1:${address.port}/admin/`);
+  await mobilePage.getByRole("button", { name: "Войти" }).click();
+  await mobilePage.goto(entryUrl);
+  await waitForPreview(mobilePage);
+  await mobilePage.getByRole("button", { name: "Выберите другое изображение" }).nth(1).click();
+  await mobilePage.locator('input[type="file"]').setInputFiles({ name: "640х360.png", mimeType: "image/png", buffer: controlledPng });
+  await mobilePage.getByText("640-360.webp", { exact: true }).last().waitFor();
+  const normalizedCards = mobilePage.locator('div[tabindex="0"]').filter({ hasText: /640-360\.webp/ });
+  const normalizedMobileCards = await normalizedCards.evaluateAll(async (cards) => Promise.all(cards.map(async (card) => {
+    const image = card.querySelector("img[src^='blob:']");
+    if (!image) return { text: card.textContent ?? "", image: null };
+    const blob = await fetch(image.src).then((response) => response.blob());
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bitmap = await createImageBitmap(blob);
+    return { text: card.textContent ?? "", image: { width: bitmap.width, height: bitmap.height, mime: blob.type, isWebp: new TextDecoder().decode(bytes.slice(0, 4)) === "RIFF" && new TextDecoder().decode(bytes.slice(8, 12)) === "WEBP", size: bytes.length } };
+  })));
+  const processedMobileImage = normalizedMobileCards.map(({ image }) => image).find((image) => image?.width === 640 && image.height === 360 && image.mime === "image/webp" && image.isWebp && image.size > 0);
+  assert.ok(processedMobileImage, `mobile upload must yield 640x360 WebP bytes, got ${JSON.stringify(normalizedMobileCards)}`);
+  const normalizedMobileCardText = normalizedMobileCards.map(({ text }) => text);
+  const normalizedFilename = normalizedMobileCardText.flatMap((text) => text.match(/[A-Za-z0-9._-]*640-360[A-Za-z0-9._-]*\.webp/gi) ?? []).find((filename) => /^[\x00-\x7f]+$/.test(filename));
+  assert.ok(normalizedFilename, `Cyrillic and whitespace filename was not normalized to an ASCII 640-360 filename: ${normalizedMobileCardText.join(" | ")}`);
+  const collisionPage = await browser.newPage();
+  collisionPage.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname)) requestedCmsAssets.add(url.pathname);
+  });
+  collisionPage.on("response", (response) => {
+    const url = new URL(response.url());
+    if (url.origin === adminOrigin && /\.(?:cms|decap-cms)\.js$|\.wasm$/i.test(url.pathname) && response.status() >= 400) failedCmsAssets.push(`${response.status()} ${url.pathname}`);
+  });
+  collisionPage.on("pageerror", (error) => cmsRuntimeErrors.push(error.message));
+  collisionPage.on("console", (message) => { if (message.type() === "error") cmsRuntimeErrors.push(message.text()); });
+  await collisionPage.goto(`http://127.0.0.1:${address.port}/admin/`);
+  await collisionPage.getByRole("button", { name: "Войти" }).click();
+  await collisionPage.goto(entryUrl);
+  await waitForPreview(collisionPage);
+  await collisionPage.getByRole("button", { name: "Выберите другое изображение" }).nth(1).click();
+  await collisionPage.locator('input[type="file"]').setInputFiles({ name: "640-360.png", mimeType: "image/png", buffer: controlledPng });
+  await collisionPage.getByText("640-360.webp", { exact: true }).waitFor();
+  console.log(`CMS normalized-name collision PASS: 640х360.png and 640-360.png both normalize to ${normalizedFilename}; backend collision/overwrite behavior SKIP (mock backend does not persist/select uploads).`);
+  assert.deepEqual(failedCmsAssets, [], `vendored Decap assets failed during upload: ${failedCmsAssets.join(", ")}`);
+  assert.ok(requestedCmsAssets.has("/admin/7405.cms.js"), "image processing must load the vendored 7405.cms.js chunk");
+  assert.ok(requestedCmsAssets.has("/admin/2598.cms.js"), "image processing must load the vendored 2598.cms.js chunk");
+  assert.ok([...requestedCmsAssets].some((path) => path.endsWith(".wasm")), "image processing must load its vendored WASM module");
+  assert.deepEqual(cmsRuntimeErrors.filter((message) => /ChunkLoadError|\.wasm|failed to fetch dynamically imported module/i.test(message)), [], `Decap processing runtime error: ${cmsRuntimeErrors.join("; ")}`);
+  console.log(`CMS upload processing PASS: desktop=${uploadedBytes.width}x${uploadedBytes.height} ${uploadedBytes.mime} ${uploadedBytes.size} bytes; mobile=${processedMobileImage.width}x${processedMobileImage.height} ${processedMobileImage.mime} ${processedMobileImage.size} bytes; normalized filename=${normalizedFilename}`);
   console.log("CMS upload -> select -> save SKIP: test-repo exposes the uploaded asset as draft media and does not enable selection.");
 } finally {
   await browser.close();

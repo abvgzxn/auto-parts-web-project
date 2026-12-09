@@ -10,6 +10,11 @@ site_url: https://well-car.ru
 display_url: https://well-car.ru
 show_preview_links: false
 
+slug:
+  encoding: ascii
+  clean_accents: true
+  sanitize_replacement: "-"
+
 media_folder: public/images/hero
 public_folder: images/hero
 

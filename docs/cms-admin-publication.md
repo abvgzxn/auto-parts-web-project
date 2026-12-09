@@ -57,6 +57,22 @@ The hero media contract keeps `media_folder: public/images/hero` for repository
 uploads and uses the repository-relative `public_folder: images/hero` for
 stored media values.
 
+The vendored `decap-cms.js` is a code-split bundle. Its runtime requests the
+matching `*.cms.js` chunks and WebAssembly modules on demand, including while
+processing uploaded images. Keep every file from the exact Decap 3.19.0
+distribution in `cms-admin/admin/` and in `admin-manifest.sha256`; copying only
+the entry bundle (or only chunks with another suffix) causes `ChunkLoadError`
+and can make image processing fall back to the original upload. The parallel
+`*.decap-cms.js` assets are retained as part of the current vendored artifact,
+but they do not replace the runtime-requested `*.cms.js` chunks.
+
+The `slug` settings normalize media upload filenames to ASCII, strip accents,
+and replace disallowed characters with `-`. For example, `640х360.webp` (with
+Cyrillic U+0445) becomes `640-360.webp`. Normalization can make distinct source
+names collide, so verify the final name and resolve collisions in the CMS before
+saving content; these settings do not make a filename collision safe by
+themselves.
+
 ## Staging and Publication
 
 1. Run the local configuration test.
