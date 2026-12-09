@@ -38,8 +38,8 @@ npm run cms:manifest:test
 npm run cms:switch:test
 ```
 
-The test checks the GitHub backend, OAuth endpoint, private media paths, WebP
-processing, validator-aligned field limits, four fixed file entries, absence of
+The test checks the GitHub backend, OAuth endpoint, repository-relative media
+paths, WebP processing, validator-aligned field limits, four fixed file entries, absence of
 PoC/local-backend settings, and absence of secret-like values.
 
 The committed `cms-admin/admin-manifest.sha256` is the source artifact
@@ -53,6 +53,9 @@ working production configuration and the installed Decap 3.19.0 flow. In
 particular, `delete: false` is a supported Decap 3.19.0 collection option and is
 required here to prevent deletion. `create` is not configured because this is a
 fixed `files` collection; Decap supports `create` only for folder collections.
+The hero media contract keeps `media_folder: public/images/hero` for repository
+uploads and uses the repository-relative `public_folder: images/hero` for
+stored media values.
 
 ## Staging and Publication
 

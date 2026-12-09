@@ -17,7 +17,7 @@ assert(config.backend.branch === "main", "Unexpected content branch");
 assert(config.backend.base_url === "https://admin.well-car.ru", "Unexpected OAuth base URL");
 assert(config.backend.auth_endpoint === "oauth/auth", "Unexpected OAuth endpoint");
 assert(config.media_folder === "public/images/hero", "Unexpected media_folder");
-assert(config.public_folder === "/images/hero", "Unexpected public_folder");
+assert(config.public_folder === "images/hero", "Unexpected public_folder");
 assert(config.media_processing?.enabled === true, "Media processing must be enabled");
 assert(config.media_processing.format?.default === "webp", "WebP processing is required");
 assert(config.media_processing.quality === 85, "Unexpected media quality");

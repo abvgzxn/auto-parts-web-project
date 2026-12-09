@@ -11,7 +11,7 @@ display_url: https://well-car.ru
 show_preview_links: false
 
 media_folder: public/images/hero
-public_folder: /images/hero
+public_folder: images/hero
 
 media_processing:
   enabled: true
