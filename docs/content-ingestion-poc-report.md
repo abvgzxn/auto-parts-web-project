@@ -47,7 +47,8 @@ crash-atomic publication.
 - Text limits: title 5–120, description 20–300, alt text 5–160 characters.
 - Control characters are rejected, while ordinary punctuation and whitespace
   remain allowed.
-- Image URLs must be `/images/hero/<filename>` with a safe filename.
+- Image URLs must be `images/hero/<filename>` or `/images/hero/<filename>` with a
+  safe filename; raw values are validated before normalization.
 - Allowed formats: PNG, JPEG, and WebP.
 - Maximum two referenced images, 5 MiB per file, 8 MiB total.
 - Dimensions must be between 100×100 and 3000×3000 pixels and no more than

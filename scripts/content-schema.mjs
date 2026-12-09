@@ -1,4 +1,4 @@
-export const CONTENT_VALIDATOR_VERSION = "3.0.0";
+export const CONTENT_VALIDATOR_VERSION = "4.0.0";
 
 export const BANNER_FILES = [
   "banner.json",
@@ -38,10 +38,19 @@ export const BANNER_LIMITS = {
   imageAlt: [5, 160],
 };
 
+const IMAGE_PATH_PATTERN = /^\/?images\/hero\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:png|jpe?g|webp)$/i;
+
+export function normalizeImagePath(value) {
+  if (typeof value !== "string" || !IMAGE_PATH_PATTERN.test(value)) return null;
+  return value.startsWith("/") ? value : `/${value}`;
+}
+
 export function isAllowedImagePath(value) {
-  return /^\/images\/hero\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:png|jpe?g|webp)$/i.test(value);
+  return normalizeImagePath(value) !== null;
 }
 
 export function imageFileName(publicPath) {
-  return publicPath.slice("/images/hero/".length);
+  const normalized = normalizeImagePath(publicPath);
+  if (!normalized) throw new Error("invalid image path");
+  return normalized.slice("/images/hero/".length);
 }
