@@ -72,6 +72,10 @@ for (const [index, [label, file, name]] of expectedEntries.entries()) {
   for (const fieldName of ["desktopImage", "mobileImage"]) {
     const field = entry.fields.find(({ name: currentName }) => currentName === fieldName);
     assert(field.widget === "image" && field.choose_url === false, `${name}.${fieldName} must use a restricted image widget`);
+    assert(/уникальное имя из латинских букв, цифр и дефисов/.test(field.hint), `${name}.${fieldName} must explain the ASCII filename convention`);
+    assert(/через это поле/.test(field.hint), `${name}.${fieldName} must direct uploads through the matching banner field`);
+    assert(/общая медиатека размеры не меняет/.test(field.hint), `${name}.${fieldName} must explain shared library sizing`);
+    assert(/не подтверждайте замену существующего файла/i.test(field.hint), `${name}.${fieldName} must warn against unnecessary overwrite confirmation`);
     assert(field.media_library?.config?.max_file_size === 5 * 1024 * 1024, `${name}.${fieldName} must have a 5 MiB limit`);
     assert(field.media_processing?.format?.default === "webp", `${name}.${fieldName} must preserve WebP processing`);
     assert(field.media_processing.width === (fieldName === "desktopImage" ? 1100 : 640), `${name}.${fieldName} has the wrong processing width`);

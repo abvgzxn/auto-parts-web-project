@@ -61,7 +61,7 @@ collections:
             widget: image
             required: true
             choose_url: false
-            hint: JPG, PNG или WebP, до 5 MiB. Общий лимит пакета проверяет validator.
+            hint: Загрузите desktop-изображение через это поле. Используйте уникальное имя из латинских букв, цифр и дефисов (например, batteries-desktop-01.png). Поле обработает изображение до 1100×900; общая медиатека размеры не меняет. Не подтверждайте замену существующего файла без необходимости.
             media_processing:
               enabled: true
               format:
@@ -80,7 +80,7 @@ collections:
             widget: image
             required: true
             choose_url: false
-            hint: JPG, PNG или WebP, до 5 MiB. Общий лимит пакета проверяет validator.
+            hint: Загрузите mobile-изображение через это поле. Используйте уникальное имя из латинских букв, цифр и дефисов (например, batteries-mobile-01.png). Поле обработает изображение до 640×360; общая медиатека размеры не меняет. Не подтверждайте замену существующего файла без необходимости.
             media_processing:
               enabled: true
               format:

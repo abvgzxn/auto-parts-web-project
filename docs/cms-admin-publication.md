@@ -29,12 +29,14 @@ Run the configuration contract test before staging:
 
 ```bash
 node scripts/test-cms-admin-config.mjs
+npm run cms:media:test
 ```
 
 Run the local manifest and switch/restore tests as well:
 
 ```bash
 npm run cms:manifest:test
+npm run cms:admin:stage
 npm run cms:switch:test
 ```
 
@@ -57,21 +59,76 @@ The hero media contract keeps `media_folder: public/images/hero` for repository
 uploads and uses the repository-relative `public_folder: images/hero` for
 stored media values.
 
-The vendored `decap-cms.js` is a code-split bundle. Its runtime requests the
-matching `*.cms.js` chunks and WebAssembly modules on demand, including while
-processing uploaded images. Keep every file from the exact Decap 3.19.0
-distribution in `cms-admin/admin/` and in `admin-manifest.sha256`; copying only
-the entry bundle (or only chunks with another suffix) causes `ChunkLoadError`
-and can make image processing fall back to the original upload. The parallel
-`*.decap-cms.js` assets are retained as part of the current vendored artifact,
-but they do not replace the runtime-requested `*.cms.js` chunks.
+### Runtime assets and image processing
 
-The `slug` settings normalize media upload filenames to ASCII, strip accents,
-and replace disallowed characters with `-`. For example, `640х360.webp` (with
-Cyrillic U+0445) becomes `640-360.webp`. Normalization can make distinct source
-names collide, so verify the final name and resolve collisions in the CMS before
-saving content; these settings do not make a filename collision safe by
-themselves.
+`index.html` loads `decap-cms.js`. In Decap 3.19.0 this entry bundle requests
+`*.decap-cms.js` chunks, not `*.cms.js`. `cms.js` is a separate legacy entry
+whose chunks use the `*.cms.js` suffix. Keep the chunks matching the entry point
+actually referenced by `index.html`; adding the other chunk family does not fix
+the deployed runtime. The production artifact already contains the
+`*.decap-cms.js` files and both WebP encoder WASM modules. The browser regression
+serves the exact production entry, verifies its SHA-256, and deliberately makes
+the unrelated `*.cms.js` family unavailable.
+
+Image fields and the standalone shared media library use different processing
+contexts. When an image is uploaded from a desktop/mobile widget, Decap passes
+that field's `media_processing`: desktop produces 1100×900 and mobile 640×360.
+When uploaded from the top-level shared media library there is no field
+context, so Decap uses only root `media_processing`. The root config selects
+WebP and quality but defines no dimensions; the shared library therefore
+preserves the uploaded image's dimensions. Choose the appropriate banner field
+when a resized banner asset is needed.
+
+The production admin host currently serves the WebP WASM files without a
+`Content-Type` header. The encoder's `WebAssembly.instantiateStreaming` attempt
+then warns and falls back to ArrayBuffer instantiation; the browser regression
+reproduces this header behavior and verifies that the output is still processed
+WebP rather than the original upload. Serving these files as
+`application/wasm` avoids the warning and streaming fallback, but changing the
+production host is a separate operational change.
+
+### Filename guidance and limits
+
+Use a unique basename made from Latin letters, digits, and hyphens, and upload
+desktop/mobile assets through their corresponding fields. The `slug` settings
+are supported Decap normalization, not an allowlist or validator: they lowercase
+names, remove supported diacritics, and replace unsupported characters with
+hyphens. Decap 3.19.0 has no stock config option for rejecting a filename before
+upload or for enforcing the validator's basename length/first-character regex.
+The image widget schema has no filename-pattern option. Hints in `config.yml`
+guide editors but do not enforce the rule; the trusted validator remains the
+final check.
+
+The normalized basename is what matters to the validator. Examples verified
+against the Decap 3.19.0 upload flow and the validator predicate include:
+
+| Source filename | Decap processed filename | Validator |
+| --- | --- | --- |
+| `640х360.png` (Cyrillic U+0445) | `640-360.webp` | accepted |
+| `résumé.png` | `resume.webp` | accepted |
+| `wide banner 01.png` | `wide-banner-01.webp` | accepted |
+| `wide@banner!.png` | `wide-banner-.webp` | accepted |
+| `é.png` (combining accent) | `e-.webp` | accepted |
+| `Картинка.png` | `.png.webp` | rejected (leading dot) |
+| `_lead.png` | `_lead.webp` | rejected (first character) |
+| `~lead.png` | `~lead.webp` | rejected (`~` is outside validator set) |
+| 128 ASCII stem characters + `.png` | 128 stem characters + `.webp` | accepted |
+| 129 ASCII stem characters + `.png` | 129 stem characters + `.webp` | rejected (too long) |
+
+Some names that are syntactically accepted are still poor editorial names:
+combining accents may leave a replacement hyphen, while fully Cyrillic names
+may lose the entire stem. Inspect the final filename before saving; do not assume
+ASCII mode transcribes Cyrillic.
+
+Normalization is many-to-one: for example, `640х360.png` and `640-360.png`
+both become `640-360.webp`. For Git-backed media, Decap checks the currently
+loaded media list and asks for confirmation if the resulting name already
+exists. Confirming replacement deletes the old media before the new upload is
+persisted. An upload failure after deletion can leave the old asset missing;
+concurrent or stale listings can also defeat the collision check. Prefer unique
+names and cancel a replacement prompt unless replacement is intentional. The
+test-repo backend can verify that distinct source names normalize alike, but it
+cannot verify the real GitHub backend's delete/upload transaction or persistence.
 
 ## Staging and Publication
 
