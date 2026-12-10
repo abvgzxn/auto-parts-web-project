@@ -16,6 +16,9 @@ assert(config.backend.repo === "abvgzxn/wellcar-content", "Unexpected content re
 assert(config.backend.branch === "main", "Unexpected content branch");
 assert(config.backend.base_url === "https://admin.well-car.ru", "Unexpected OAuth base URL");
 assert(config.backend.auth_endpoint === "oauth/auth", "Unexpected OAuth endpoint");
+assert(config.slug?.encoding === "ascii", "Media and entry filenames must use ASCII slugs");
+assert(config.slug.clean_accents === true, "Slug normalization must strip accents");
+assert(config.slug.sanitize_replacement === "-", "Unsupported filename characters must become hyphens");
 assert(config.media_folder === "public/images/hero", "Unexpected media_folder");
 assert(config.public_folder === "images/hero", "Unexpected public_folder");
 assert(config.media_processing?.enabled === true, "Media processing must be enabled");
@@ -69,8 +72,15 @@ for (const [index, [label, file, name]] of expectedEntries.entries()) {
   for (const fieldName of ["desktopImage", "mobileImage"]) {
     const field = entry.fields.find(({ name: currentName }) => currentName === fieldName);
     assert(field.widget === "image" && field.choose_url === false, `${name}.${fieldName} must use a restricted image widget`);
+    assert(/уникальное имя из латинских букв, цифр и дефисов/.test(field.hint), `${name}.${fieldName} must explain the ASCII filename convention`);
+    assert(/через это поле/.test(field.hint), `${name}.${fieldName} must direct uploads through the matching banner field`);
+    assert(/общая медиатека размеры не меняет/.test(field.hint), `${name}.${fieldName} must explain shared library sizing`);
+    assert(/не подтверждайте замену существующего файла/i.test(field.hint), `${name}.${fieldName} must warn against unnecessary overwrite confirmation`);
     assert(field.media_library?.config?.max_file_size === 5 * 1024 * 1024, `${name}.${fieldName} must have a 5 MiB limit`);
     assert(field.media_processing?.format?.default === "webp", `${name}.${fieldName} must preserve WebP processing`);
+    assert(field.media_processing.width === (fieldName === "desktopImage" ? 1100 : 640), `${name}.${fieldName} has the wrong processing width`);
+    assert(field.media_processing.height === (fieldName === "desktopImage" ? 900 : 360), `${name}.${fieldName} has the wrong processing height`);
+    assert(field.media_processing.aspect_ratio === (fieldName === "desktopImage" ? "11x9" : "16x9"), `${name}.${fieldName} has the wrong processing aspect ratio`);
   }
 }
 

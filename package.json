@@ -13,6 +13,7 @@
     "cms:admin:stage": "node scripts/prepare-cms-admin-staging.mjs",
     "cms:manifest:test": "node scripts/test-cms-admin-manifest.mjs",
     "cms:switch:test": "bash scripts/test-cms-admin-switch.sh",
+    "cms:media:test": "node scripts/test-cms-media-contract.mjs",
     "serve:static": "python3 -m http.server 3000 --directory out",
     "start": "next start",
     "lint": "eslint",
