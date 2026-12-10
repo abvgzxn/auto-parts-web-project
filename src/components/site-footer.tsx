@@ -85,9 +85,23 @@ export default function SiteFooter() {
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/20 py-5 text-sm text-brand-gray md:mt-12">
           <p className="leading-6">© {new Date().getFullYear()} {siteConfig.name}. Все права защищены.</p>
-          <a href="#top" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-white underline-offset-4 hover:underline">
-            Наверх <span aria-hidden="true">↑</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <a
+              href="https://admin.well-car.ru/admin/#/collections/homepage_banners"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 rounded-sm text-xs underline-offset-4 hover:text-white hover:underline"
+            >
+              <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.37.35.72.6 1 .3.28.68.42 1.1.4H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z" />
+              </svg>
+              Управление сайтом
+            </a>
+            <a href="#top" className="inline-flex min-h-11 items-center gap-2 rounded-sm text-white underline-offset-4 hover:underline">
+              Наверх <span aria-hidden="true">↑</span>
+            </a>
+          </div>
         </div>
       </div>
     </footer>
