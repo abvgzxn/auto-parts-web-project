@@ -28,6 +28,11 @@ test("футер: подтверждённый рейтинг, контакты,
   }
   await expect(footer.getByRole("link", { name: siteConfig.email })).toHaveAttribute("href", `mailto:${siteConfig.email}`);
   await expect(footer.getByRole("link", { name: "Написать в MAX" })).toHaveAttribute("href", siteConfig.maxUrl);
+  const adminLink = footer.getByRole("link", { name: "Управление сайтом", exact: true });
+  await expect(adminLink).toHaveAttribute("href", "https://admin.well-car.ru/admin/#/collections/homepage_banners");
+  await expect(adminLink).toHaveAttribute("target", "_blank");
+  await expect(adminLink).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(adminLink.locator('svg[aria-hidden="true"]')).toHaveCount(1);
   for (const link of await footer.locator('a[target="_blank"]').all()) {
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
